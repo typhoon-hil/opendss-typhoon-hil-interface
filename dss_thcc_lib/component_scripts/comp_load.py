@@ -1025,7 +1025,7 @@ def load_dynamics(mdl, mask_handle, created_ports):
     load_comp = mdl.get_item(load_name, parent=comp_handle, item_type="component")
 
     if not load_comp:
-        set_load_model(mdl, mask_handle, load_type)
+        set_load_model(mdl, mask_handle)
         load_comp = mdl.get_item(load_name, parent=comp_handle, item_type="component")
     mdl.set_property_value(mdl.prop(load_comp, "phases"), phases)
     if int(phases) == 3:
@@ -1052,7 +1052,7 @@ def connections_pow_ref_dynamics(mdl, mask_handle, created_ports):
         if pow_ref_s == "Fixed":
             cpl1 = mdl.get_item("CPL", parent=comp_handle, item_type="component")
             if not cpl1:
-                set_load_model(mdl, mask_handle, "Constant Power")
+                set_load_model(mdl, mask_handle)
                 cpl1 = mdl.get_item("CPL", parent=comp_handle, item_type="component")
 
             ts_mdl = mdl.get_item("TS_module", parent=comp_handle,
@@ -1066,7 +1066,7 @@ def connections_pow_ref_dynamics(mdl, mask_handle, created_ports):
         elif pow_ref_s == "External input":
             cpl1 = mdl.get_item("CPL", parent=comp_handle, item_type="component")
             if not cpl1:
-                set_load_model(mdl, mask_handle, "Constant Power")
+                set_load_model(mdl, mask_handle)
                 cpl1 = mdl.get_item("CPL", parent=comp_handle, item_type="component")
 
             ts_mdl = mdl.get_item("TS_module", parent=comp_handle,
@@ -1105,7 +1105,7 @@ def connections_pow_ref_dynamics(mdl, mask_handle, created_ports):
         else:
             cpl1 = mdl.get_item("CPL", parent=comp_handle, item_type="component")
             if not cpl1:
-                set_load_model(mdl, mask_handle, "Constant Power")
+                set_load_model(mdl, mask_handle)
                 cpl1 = mdl.get_item("CPL", parent=comp_handle, item_type="component")
             mdl.set_property_value(mdl.prop(cpl1, "kP_inp"), "Variable input")
             mdl.set_property_value(mdl.prop(cpl1, "kQ_inp"), "Variable input")

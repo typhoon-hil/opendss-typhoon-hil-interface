@@ -88,7 +88,7 @@ def update_neutrals(mdl, mask_handle, trafo_handle, created_ports):
         conn_prop = mdl.prop(mask_handle, conn_dict[idx] + "_conn")
         tp_conn = mdl.get_property_disp_value(conn_prop)
 
-        if tp_conn == "Y" or tp_conn == "Y - Grounded" and created_ports:
+        if (tp_conn == "Y" or tp_conn == "Y - Grounded") and created_ports:
             if idx == 0:
                 new_port_n = created_ports.get("N1")
 

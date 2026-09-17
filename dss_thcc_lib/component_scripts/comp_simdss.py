@@ -683,7 +683,7 @@ def run_stability_analysis(mdl, mask_handle):
                         if z > 1.1:
                             cpl_stable.append(0)
                             set_snubber = True
-                        elif 0.9 < z > 1.1:
+                        elif 0.9 < z < 1.1:
                             cpl_stable.append(2)
                             set_snubber = True
                         else:

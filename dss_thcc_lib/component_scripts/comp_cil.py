@@ -312,12 +312,6 @@ def phase_n_selector(mdl, container_handle, new_value):
         Ra = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
         Rb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
         Rc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
-        La = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Lb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Lc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Ca = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Cb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Cc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
 
         if not pA:
             pA = mdl.create_port(parent=comp_handle, name="A1", direction="out", kind="pe",
@@ -376,12 +370,6 @@ def phase_n_selector(mdl, container_handle, new_value):
         Ra = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
         Rb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
         Rc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
-        La = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Lb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Lc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Ca = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Cb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Cc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
         if not pA:
             pA = mdl.create_port(parent=comp_handle, name="A1", direction="out", kind="pe",
                                  terminal_position=("top", 1),
@@ -430,12 +418,6 @@ def phase_n_selector(mdl, container_handle, new_value):
         Ra = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
         Rb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
         Rc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
-        La = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Lb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Lc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Ca = mdl.get_item("Ra", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Cb = mdl.get_item("Rb", parent=comp_handle, item_type=ITEM_COMPONENT)
-        Cc = mdl.get_item("Rc", parent=comp_handle, item_type=ITEM_COMPONENT)
 
         if not junN:
             junN = mdl.create_junction(name='JN', parent=comp_handle, kind='pe',
