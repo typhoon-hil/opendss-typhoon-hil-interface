@@ -58,20 +58,20 @@ def recreate_inductors(mdl, comp_handle):
             mdl.set_property_value(mdl.prop(ind_c, "inductance"), "L")
     elif phase_num == "2":
         if not ind_a:
-            ind_a = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Ca", position=(8111, 8095), rotation="down")
-            mdl.set_property_value(mdl.prop(ind_a, "capacitance"), "C")
+            ind_a = mdl.create_component("Inductor", parent=comp_handle,
+                                         name="La", position=(8111, 8095), rotation="down")
+            mdl.set_property_value(mdl.prop(ind_a, "inductance"), "L")
         if not ind_b:
-            ind_b = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Cb", position=(8111, 8191), rotation="down")
-            mdl.set_property_value(mdl.prop(ind_b, "capacitance"), "C")
+            ind_b = mdl.create_component("Inductor", parent=comp_handle,
+                                         name="Lb", position=(8111, 8191), rotation="down")
+            mdl.set_property_value(mdl.prop(ind_b, "inductance"), "L")
         if ind_c:
             mdl.delete_item(ind_c)
     elif phase_num == "1":
         if not ind_a:
-            ind_a = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Ca", position=(8111, 8095), rotation="down")
-            mdl.set_property_value(mdl.prop(ind_a, "capacitance"), "C")
+            ind_a = mdl.create_component("Inductor", parent=comp_handle,
+                                         name="La", position=(8111, 8095), rotation="down")
+            mdl.set_property_value(mdl.prop(ind_a, "inductance"), "L")
         if ind_b:
             mdl.delete_item(ind_b)
         if ind_c:
