@@ -2,7 +2,8 @@ def _swap_circuit(mdl, comp_handle, phase, remove_prefix, add_prefix, add_type):
     """Delete the `remove_prefix_{phase}` component (if present) and, if the
     `add_prefix_{phase}` component doesn't already exist, create it as
     `add_type` at the removed component's position and wire it between the
-    phase's two ports."""
+    phase's two ports. With nothing to replace, Control Center picks the position."""
+    position = None
     remove_comp = mdl.get_item(f"{remove_prefix}_{phase}", parent=comp_handle)
     if remove_comp:
         position = mdl.get_position(remove_comp)

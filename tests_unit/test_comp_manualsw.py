@@ -67,14 +67,22 @@ def test_existing_target_is_kept_when_both_exist(mdl):
     assert mdl.connections(comp) == []
 
 
-def test_characterization_nothing_to_swap_and_nothing_to_create_from_is_unhandled(mdl):
-    """Pins current behaviour: with neither OC_* nor SC_* present, `position` is never
-    assigned and the helper raises UnboundLocalError. This is inherited from the original
-    code (it is not a refactoring artefact). If it is ever fixed, update this test."""
+def test_creates_missing_circuits_when_nothing_to_replace(mdl):
+    """Regression: with neither OC_* nor SC_* present, `position` was never assigned
+    and the helper raised UnboundLocalError. Now the new component gets the default
+    position (None) and is wired between the phase's ports."""
     comp, mask = mdl.new_subsystem("SW", ports=PORTS)
 
-    with pytest.raises(UnboundLocalError):
-        comp_manualsw.update_inner_structure(mdl, mask, True)
+    comp_manualsw.update_inner_structure(mdl, mask, True)
+
+    for phase in "ABC":
+        short = mdl.get_item(f"SC_{phase}", parent=comp)
+        assert short is not None and short.type_name == "Short Circuit"
+    assert all(kwargs.get("position") is None for _, kwargs in mdl.calls_to("create_component"))
+    assert sorted(mdl.connections(comp)) == sorted(
+        [(f"{ph}1", f"SC_{ph}.p_node") for ph in "ABC"]
+        + [(f"SC_{ph}.n_node", f"{ph}2") for ph in "ABC"]
+    )
 
 
 @pytest.mark.parametrize("closed, icon", [(True, "switch_closed_3ph.svg"), (False, "switch_open_3ph.svg")])
