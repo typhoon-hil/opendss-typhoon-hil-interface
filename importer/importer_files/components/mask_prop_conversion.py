@@ -155,6 +155,30 @@ def bus(obj_name: str) -> dict:
     return mask_properties
 
 
+def _shunt_or_series_connection(obj_properties) -> str:
+    """
+    Connection type of a Capacitor or Reactor, as the library's tp_connection combo
+    values: "Y - Grounded", "Y", "Δ" or "In series".
+
+    OpenDSS reports: delta -> conn=delta (bus2 empty); series -> bus2 on another bus
+    (with or without node numbers, e.g. "b2" or "b2.1.2.3"); grounded wye -> bus2 on
+    the same bus with all nodes 0 ("b1.0.0.0"); floating wye -> same bus, non-zero
+    nodes ("b1.4.4.4").
+    """
+    bus_1 = str(obj_properties["bus1"])
+    bus_2 = str(obj_properties["bus2"] or "")
+    if str(obj_properties["conn"]).lower().startswith("d") or not bus_2:
+        return "Δ"
+
+    bus_1_name = bus_1.split(".")[0].lower()
+    bus_2_name, *bus_2_nodes = bus_2.split(".")
+    if bus_2_name.lower() != bus_1_name:
+        return "In series"
+    if all(int(n) == 0 for n in bus_2_nodes):
+        return "Y - Grounded"
+    return "Y"
+
+
 def capacitor(obj_name: str) -> dict:
     prop_name = "Capacitor"
     mask_properties = {}
@@ -173,30 +197,7 @@ def capacitor(obj_name: str) -> dict:
         typhoon_property = properties_map[prop]
         mask_properties[typhoon_property] = obj_properties[prop]
 
-    #
-    # Check bus 2 for series, grounded or floating connection
-    #
-    bus_2 = obj_properties["bus2"]
-    if not bus_2:
-        # No second bus in Delta case
-        tp_connection = "Δ"
-    else:
-        bus_2_split = bus_2.split(".")
-
-        # Only the Bus name and no numbers means a Series connection
-        if len(bus_2_split) == 1:
-            tp_connection = "Series"
-
-        # There are explicit bus numbers
-        else:
-            bus_2_numbers = bus_2_split[1:]
-            # Grounded connection is all zeros
-            if all(int(n) == 0 for n in bus_2_numbers):
-                tp_connection = "Y - Grounded"
-            else:
-                tp_connection = "Y"
-
-    mask_properties["tp_connection"] = tp_connection
+    mask_properties["tp_connection"] = _shunt_or_series_connection(obj_properties)
 
     # Global base frequency checkbox
     set_global_basefrequency(mask_properties)
@@ -222,30 +223,7 @@ def reactor(obj_name: str) -> dict:
         typhoon_property = properties_map[prop]
         mask_properties[typhoon_property] = obj_properties[prop]
 
-    #
-    # Check bus 2 for series, grounded or floating connection
-    #
-    bus_2 = obj_properties["bus2"]
-    if not bus_2:
-        # No second bus in Delta case
-        tp_connection = "Δ"
-    else:
-        bus_2_split = bus_2.split(".")
-
-        # Only the Bus name and no numbers means a Series connection
-        if len(bus_2_split) == 1:
-            tp_connection = "Series"
-
-        # There are explicit bus numbers
-        else:
-            bus_2_numbers = bus_2_split[1:]
-            # Grounded connection is all zeros
-            if all(int(n) == 0 for n in bus_2_numbers):
-                tp_connection = "Y - Grounded"
-            else:
-                tp_connection = "Y"
-
-    mask_properties["tp_connection"] = tp_connection
+    mask_properties["tp_connection"] = _shunt_or_series_connection(obj_properties)
 
     # Global base frequency checkbox
     set_global_basefrequency(mask_properties)

@@ -23,11 +23,11 @@ def get_port_mapping(opendss_class, obj_name, component_properties):
         pass
     elif opendss_class == "Capacitor":
         tp_connection = mask_properties.get("tp_connection")
-        if tp_connection != "Series":
+        if tp_connection != "In series":
             port_mapping.pop(2)
     elif opendss_class == "Reactor":
         tp_connection = mask_properties.get("tp_connection")
-        if tp_connection != "Series":
+        if tp_connection != "In series":
             port_mapping.pop(2)
 
     return port_mapping

@@ -71,12 +71,12 @@ def get_terminal_number_side_dict(opendss_class, mask_properties):
     elif opendss_class == "Vsource":
         return {1: "right", 2: "left"}
     elif opendss_class == "Capacitor":
-        if mask_properties["tp_connection"] == "In Series":
+        if mask_properties["tp_connection"] == "In series":
             return {1: "right", 2: "left"}
         else:
             return {1: "top", 2: "bottom"}
     elif opendss_class == "Reactor":
-        if mask_properties["tp_connection"] == "In Series":
+        if mask_properties["tp_connection"] == "In series":
             return {1: "right", 2: "left"}
         else:
             return {1: "top", 2: "bottom"}
