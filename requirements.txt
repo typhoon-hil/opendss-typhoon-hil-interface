@@ -3,3 +3,4 @@ wheel
 OpenDSSDirect.py==0.9.4
 dss-python==0.15.7
 typhoon-hil-api
+numpy
