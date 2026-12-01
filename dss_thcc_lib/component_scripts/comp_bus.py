@@ -1,3 +1,5 @@
+# Keyed by comp_handle; entries are never purged when a component is deleted
+# (known minor, low-impact leak).
 old_state = {}
 
 
@@ -28,9 +30,6 @@ def topology_dynamics(mdl, mask_handle):
     global old_state
     if new_prop_values == old_state.get(comp_handle):
         return
-
-    # conf_prop = mdl.prop(comp_handle, "conf")
-    # type_prop = mdl.prop(comp_handle, "type_prop")
 
     #
     # Phases checkbox properties

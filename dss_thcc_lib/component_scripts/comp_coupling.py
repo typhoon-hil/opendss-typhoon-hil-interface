@@ -1,3 +1,9 @@
+def set_coupling_prop(mdl, container_handle, coupling_prop_name, value):
+    comp_handle = mdl.get_parent(container_handle)
+    coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
+    mdl.set_property_value(mdl.prop(coupling_handle, coupling_prop_name), value)
+
+
 def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
     """
 
@@ -28,44 +34,28 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
     # ------------------------------------------------------------------------------------------------------------------
     if caller_prop_handle == itm_csnb_type_prop:
 
-        comp_handle = mdl.get_parent(container_handle)
-        coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
-        mdl.set_property_value(mdl.prop(coupling_handle, "snb_type_i"), new_value)
+        set_coupling_prop(mdl, container_handle, "snb_type_i", new_value)
 
     # ------------------------------------------------------------------------------------------------------------------
     #  "itm_vsnb_type" property code
     # ------------------------------------------------------------------------------------------------------------------
     elif caller_prop_handle == itm_vsnb_type_prop:
 
-        comp_handle = mdl.get_parent(container_handle)
-        coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
-        mdl.set_property_value(mdl.prop(coupling_handle, "snb_type_u"), new_value)
+        set_coupling_prop(mdl, container_handle, "snb_type_u", new_value)
 
     # ------------------------------------------------------------------------------------------------------------------
     #  "itm_csnb_type" property code
     # ------------------------------------------------------------------------------------------------------------------
     elif caller_prop_handle == itm_csnb_fixed_prop:
 
-        comp_handle = mdl.get_parent(container_handle)
-        coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
-
-        if new_value:
-            mdl.set_property_value(mdl.prop(coupling_handle, "fixed_snb_i"), "true")
-        else:
-            mdl.set_property_value(mdl.prop(coupling_handle, "fixed_snb_i"), "false")
+        set_coupling_prop(mdl, container_handle, "fixed_snb_i", "true" if new_value else "false")
 
     # ------------------------------------------------------------------------------------------------------------------
     #  "itm_vsnb_type" property code
     # ------------------------------------------------------------------------------------------------------------------
     elif caller_prop_handle == itm_vsnb_fixed_prop:
 
-        comp_handle = mdl.get_parent(container_handle)
-        coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
-
-        if new_value:
-            mdl.set_property_value(mdl.prop(coupling_handle, "fixed_snb_u"), "true")
-        else:
-            mdl.set_property_value(mdl.prop(coupling_handle, "fixed_snb_u"), "false")
+        set_coupling_prop(mdl, container_handle, "fixed_snb_u", "true" if new_value else "false")
 
     # ------------------------------------------------------------------------------------------------------------------
     #  "auto_mode" property code
@@ -210,8 +200,6 @@ def define_icon(mdl, container_handle):
     mode = mdl.get_property_value(mdl.prop(container_handle, "auto_mode"))
     coupling_type = mdl.get_property_value(mdl.prop(container_handle, "coupling_type")).lower()
 
-    f'images/coupling.svg'
-
     coupling_type = f"images/{coupling_type}_coupling_{phases}ph"
     if flip:
         flip_type = "_flip"
@@ -250,50 +238,23 @@ def get_port_const_attributes(phases):
     return port_dict
 
 
-def create_coupling_component(mdl, container_handle, coupling_type, phases, force_refactor=False):
-
-    comp_handle = mdl.get_parent(container_handle)
-    # Components Vars
-    coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
-    comp_port_labels = ["A1", "B1", "C1", "A2", "B2", "C2"]
-    comp_port_handles = [mdl.get_item(p_name, item_type="port", parent=comp_handle)
-                         for p_name in comp_port_labels]
-    ground_handles = [mdl.get_item(gname, parent=comp_handle) for gname in ["gnd1", "gnd2"]]
-    ground_term_handles = [mdl.term(ghandle, "node") for ghandle in ground_handles]
-
-    flip = "flip_horizontal" if mdl.get_property_value(mdl.prop(container_handle, "flip_status")) else "flip_none"
-
-    # Component Properties
-    coupling_prop_names = ["snb_type_i", "R1", "C1", "snb_type_u", "R2", "L1"]
-    coupling_prop_values = [mdl.get_property_disp_value(mdl.prop(coupling_handle, pname))
-                            for pname in coupling_prop_names]
-    # WorkAround - fixed_snb_i and u are different between Core and Device Couplings. I'll use always true for both
-
+def get_phase_config(phases):
+    """Return (coupling_type_label, phase_connections, ground_connections, comp_ports) for the given phase count."""
     if phases == "3":
-        # Coupling
-        coupling_type_full_name = f"Four Phase {coupling_type} Coupling"
-        phase_connections = ["a_in", "a_out", "b_in", "b_out", "c_in", "c_out"]
-        ground_connections = ["d_in", "d_out"]
-        # Ports
-        comp_ports = "ABC"
-
+        return "Four Phase", ["a_in", "a_out", "b_in", "b_out", "c_in", "c_out"], ["d_in", "d_out"], "ABC"
     elif phases == "2":
-        # Coupling
-        coupling_type_full_name = f"Three Phase {coupling_type} Coupling"
-        phase_connections = ["a_in", "a_out", "b_in", "b_out"]
-        ground_connections = ["c_in", "c_out"]
-        # Ports
-        comp_ports = "AB"
-
+        return "Three Phase", ["a_in", "a_out", "b_in", "b_out"], ["c_in", "c_out"], "AB"
     elif phases == "1":
-        # Coupling
-        coupling_type_full_name = f"Single Phase {coupling_type} Coupling"
-        phase_connections = ["a_in", "a_out"]
-        ground_connections = ["b_in", "b_out"]
-        # Ports
-        comp_ports = "A"
+        return "Single Phase", ["a_in", "a_out"], ["b_in", "b_out"], "A"
+    else:
+        return None
 
-    port_attributes = get_port_const_attributes(phases)
+
+def sync_ports(mdl, comp_handle, comp_port_labels, comp_port_handles, port_attributes, comp_ports):
+    """Sync position/orientation of existing ports, then create or delete ports per the used phases.
+
+    Returns the list of port handles that remain (in the original ordering) for wiring.
+    """
     for cnt, port in enumerate(comp_port_handles):
         if port:
             mdl.set_position(port, port_attributes[comp_port_labels[cnt]]["pos"])
@@ -339,9 +300,14 @@ def create_coupling_component(mdl, container_handle, coupling_type, phases, forc
             if comp_port_handles[cnt + 3]:
                 mdl.delete_item(comp_port_handles[cnt + 3])
 
-    new_port_handles = new_port_handles + ground_term_handles
+    return new_port_handles
 
-    # Coupling
+
+def wire_coupling(mdl, comp_handle, coupling_handle, coupling_type_full_name, coupling_prop_names,
+                  coupling_prop_values, port_attributes, flip, new_port_handles, phase_connections,
+                  ground_connections, phases, force_refactor):
+    """Recreate the Coupling component (if its type changed or a refactor is forced), restore its
+    properties, and wire the given ports to it."""
     if (mdl.get_component_type_name(coupling_handle) != coupling_type_full_name) or force_refactor:
         mdl.delete_item(coupling_handle)
         coupling_handle = mdl.create_component(coupling_type_full_name,
@@ -370,3 +336,36 @@ def create_coupling_component(mdl, container_handle, coupling_type, phases, forc
             for idy in range(2):
                 if len(mdl.find_connections(ports[idy], coupling_port_handle[idy])) == 0:
                     mdl.create_connection(ports[idy], coupling_port_handle[idy])
+
+
+def create_coupling_component(mdl, container_handle, coupling_type, phases, force_refactor=False):
+
+    comp_handle = mdl.get_parent(container_handle)
+    # Components Vars
+    coupling_handle = mdl.get_item("Coupling", parent=comp_handle)
+    comp_port_labels = ["A1", "B1", "C1", "A2", "B2", "C2"]
+    comp_port_handles = [mdl.get_item(p_name, item_type="port", parent=comp_handle)
+                         for p_name in comp_port_labels]
+    ground_handles = [mdl.get_item(gname, parent=comp_handle) for gname in ["gnd1", "gnd2"]]
+    ground_term_handles = [mdl.term(ghandle, "node") for ghandle in ground_handles]
+
+    flip = "flip_horizontal" if mdl.get_property_value(mdl.prop(container_handle, "flip_status")) else "flip_none"
+
+    # Component Properties
+    coupling_prop_names = ["snb_type_i", "R1", "C1", "snb_type_u", "R2", "L1"]
+    coupling_prop_values = [mdl.get_property_disp_value(mdl.prop(coupling_handle, pname))
+                            for pname in coupling_prop_names]
+    # WorkAround - fixed_snb_i and u are different between Core and Device Couplings. I'll use always true for both
+
+    coupling_type_label, phase_connections, ground_connections, comp_ports = get_phase_config(phases)
+    coupling_type_full_name = f"{coupling_type_label} {coupling_type} Coupling"
+
+    port_attributes = get_port_const_attributes(phases)
+
+    new_port_handles = sync_ports(mdl, comp_handle, comp_port_labels, comp_port_handles, port_attributes,
+                                  comp_ports)
+    new_port_handles = new_port_handles + ground_term_handles
+
+    wire_coupling(mdl, comp_handle, coupling_handle, coupling_type_full_name, coupling_prop_names,
+                 coupling_prop_values, port_attributes, flip, new_port_handles, phase_connections,
+                 ground_connections, phases, force_refactor)

@@ -42,6 +42,7 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
                             for tname in ["from_zero_mod", "from_theta_mod"]]
         zero_from_handle = mdl.get_item("from_zero_md", parent=comp_handle, item_type="tag")
 
+        # phases: "1" = single-phase, "3" = three-phase
         if new_value == "1":
             mdl.set_port_properties(voltage_port, term_label="VL")
             mdl.set_port_properties(current_port, term_label="IL")

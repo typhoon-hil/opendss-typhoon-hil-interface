@@ -147,25 +147,6 @@ def dss_components(dssfile):
     for line in lines:
         if 'new "MONITOR.' in line:
             dss_comp_name = re.search(r'new \"monitor\.([A-z ]+)\"', string=line, flags=re.IGNORECASE).group(1)
-            # line_elem = line.split()
-            # new_line_elem = []
-            # for wrd in line_elem:
-            #
-            #     spaced_name = ""
-            #     if wrd[:9] == '"MONITOR.' and not wrd[-1] == '"':
-            #         spaced_name += wrd
-            #     elif not wrd[:9] == '"MONITOR.' and wrd[-1] == '"':
-            #         spaced_name += wrd
-            #         new_line_elem.append(spaced_name)
-            #         break
-            #     else:
-            #         new_line_elem.append(wrd)
-            # line_elem = new_line_elem
-            # for wrd in line_elem:
-            #     if 'MONITOR' in wrd:
-            #         monitor_name = wrd.split('MONITOR.')
-            #         dss_comp_name_temp = monitor_name[1].split("_")
-            #         dss_comp_name = dss_comp_name_temp[0]
             if not dss_comp_name.split("_")[0] in dss_component_list:
                 dss_component_list.append(dss_comp_name.split("_")[0])
     return dss_component_list
@@ -260,11 +241,14 @@ class Mon_obj(QtWidgets.QDialog, Ui_objects):
         else:
             self.linecodes_dict.update(linecode_def)
 
-    def dss_update_monitor_list(self):
+    def _parse_dss_monitor_lines(self):
+        """Read self.dssfile once and parse every 'new "MONITOR...."' line.
 
-        self.dss_mon_dict.clear()
-
-        prop_dict = {"name": [], "mode": [], "terminal": []}
+        Returns a list of dicts (keys: dss_comp_name, monitor_name, element,
+        mode, terminal) shared by dss_update_monitor_list() and dss_components(),
+        which previously each re-opened and re-parsed the same file independently.
+        """
+        records = []
         if self.dssfile:
             f = open(self.dssfile, 'r')
             lines = f.readlines()
@@ -289,66 +273,41 @@ class Mon_obj(QtWidgets.QDialog, Ui_objects):
                         mode = wrd.split("=")[1]
                     if "terminal" in wrd:
                         terminal = wrd.split("=")[1]
-                    # if "MONITOR" in wrd:
-                    #     monitor_name = wrd.split("MONITOR.")
-                    #     dss_comp_name_temp = monitor_name[1].split("_")
-                    #     dss_comp_name = dss_comp_name_temp[0]
-                    #     dss_comp_name =
-                if not dss_comp_name in self.dss_mon_dict.keys():
-                    self.dss_mon_dict[str(dss_comp_name)] = {"name": [element], "mode": [mode], "terminal": [terminal], "monitor name": [monitor_name]}
-                else:
-                    (self.dss_mon_dict[str(dss_comp_name)])["name"].append(element)
-                    (self.dss_mon_dict[str(dss_comp_name)])["mode"].append(mode)
-                    (self.dss_mon_dict[str(dss_comp_name)])["terminal"].append(terminal)
-                    (self.dss_mon_dict[str(dss_comp_name)])["monitor name"].append(monitor_name)
+
+                records.append({
+                    "dss_comp_name": dss_comp_name,
+                    "monitor_name": monitor_name,
+                    "element": element,
+                    "mode": mode,
+                    "terminal": terminal,
+                })
+        return records
+
+    def dss_update_monitor_list(self):
+
+        self.dss_mon_dict.clear()
+
+        for rec in self._parse_dss_monitor_lines():
+            dss_comp_name = rec["dss_comp_name"]
+            monitor_name = rec["monitor_name"]
+            element = rec["element"]
+            mode = rec["mode"]
+            terminal = rec["terminal"]
+            if not dss_comp_name in self.dss_mon_dict.keys():
+                self.dss_mon_dict[str(dss_comp_name)] = {"name": [element], "mode": [mode], "terminal": [terminal], "monitor name": [monitor_name]}
+            else:
+                (self.dss_mon_dict[str(dss_comp_name)])["name"].append(element)
+                (self.dss_mon_dict[str(dss_comp_name)])["mode"].append(mode)
+                (self.dss_mon_dict[str(dss_comp_name)])["terminal"].append(terminal)
+                (self.dss_mon_dict[str(dss_comp_name)])["monitor name"].append(monitor_name)
 
     def dss_components(self):
         self.dss_comps = []
 
-        if self.dssfile:
-            f = open(self.dssfile, 'r')
-            lines = f.readlines()
-        else:
-            lines = []
-
-
-        for line in lines:
-
-            if 'new "MONITOR.' in line:
-                dss_comp_name = re.search(r'new \"monitor\.([A-z 0-9\-]+)\"', string=line, flags=re.IGNORECASE).group(1)
-
-                # line_elem = line.split()
-                # new_line_elem = []
-                # for wrd in line_elem:
-                #
-                #     spaced_name = ""
-                #     if wrd[:9] == '"MONITOR.' and not wrd[-1] == '"':
-                #         spaced_name += wrd
-                #     elif not wrd[:9] == '"MONITOR.' and wrd[-1] == '"':
-                #         spaced_name += wrd
-                #         new_line_elem.append(spaced_name)
-                #         break
-                #     else:
-                #         new_line_elem.append(wrd)
-                # line_elem = new_line_elem
-                # for wrd in line_elem:
-                #     if 'MONITOR' in wrd:
-                #         monitor_name = wrd.split('MONITOR.')
-                #         dss_comp_name_temp = monitor_name[1].split("_")
-                #         dss_comp_name = dss_comp_name_temp[0]
-                # if not dss_comp_name in dss_component_list:
-                #     dss_component_list.append(dss_comp_name)
-                # for wrd in line_elem:
-                #     if "MONITOR" in wrd:
-                #         monitor_name = wrd.split("MONITOR.")
-                #         dss_comp_name_temp = monitor_name[1].split("_")
-                #         dss_comp_name = dss_comp_name_temp[0]
-
-                chopped_name_len = len(dss_comp_name.split("_"))
-                true_name = dss_comp_name.split(str("_" + dss_comp_name.split("_")[chopped_name_len-2] + "_" + dss_comp_name.split("_")[chopped_name_len-1]))[0]
-
-                if not true_name in self.dss_comps:
-                    self.dss_comps.append(true_name)
+        for rec in self._parse_dss_monitor_lines():
+            true_name = rec["dss_comp_name"]
+            if not true_name in self.dss_comps:
+                self.dss_comps.append(true_name)
 
     def update_comp_handle(self, handle):
 
@@ -444,7 +403,7 @@ class Mon_obj(QtWidgets.QDialog, Ui_objects):
                 item_signal_list.append("invalid signal")
         self.list_dss_signal.addItems(item_signal_list)
 
-    def add_signal_plot_dclck(self, list_item):
+    def _add_signal_plot(self):
         current_item1 = self.list_comps.currentItem()
         current_item2 = self.list_dss_signal.currentItem()
         if current_item1 and current_item2:
@@ -455,20 +414,13 @@ class Mon_obj(QtWidgets.QDialog, Ui_objects):
                 command_line = f'export monitors "{str(self.signal_list_dict[str(current_item2.text())])}"'
                 self.mdl_ref.core_model = self.core_model
                 run_command(self.mdl_ref, command_line)
-                self.hour_to_time(plot_name)
+                self.hour_to_time(None, plot_name=plot_name)
+
+    def add_signal_plot_dclck(self, list_item):
+        self._add_signal_plot()
 
     def add_signal_plot(self):
-        current_item1 = self.list_comps.currentItem()
-        current_item2 = self.list_dss_signal.currentItem()
-        if current_item1 and current_item2:
-            plot_name = str(current_item1.text()) + " " + str(current_item2.text())
-            if not plot_name in self.plot_list_dict.keys():
-                self.plot_list_dict[plot_name] = self.signal_list_dict[str(current_item2.text())]
-                self.list_dss_plot.addItem(plot_name)
-                command_line = f'export monitors "{str(self.signal_list_dict[str(current_item2.text())])}"'
-                self.mdl_ref.core_model = self.core_model
-                run_command(self.mdl_ref, command_line)
-                self.hour_to_time(plot_name)
+        self._add_signal_plot()
 
     def export_all_csv(self):
         item_count = self.list_comps.count()
@@ -484,39 +436,31 @@ class Mon_obj(QtWidgets.QDialog, Ui_objects):
                 command_line = "export monitors " + str(item_mon_names[idx])
                 self.mdl_ref.core_model = self.core_model
                 run_command(self.mdl_ref, command_line)
-                self.hour_to_time_all(str(item_mon_names[idx]))
+                self.hour_to_time(str(item_mon_names[idx]))
 
-    def hour_to_time_all(self, plot_name):
-        csv_name = str(self.dss_model_name) + "_Mon_" + plot_name + "_1"    # _1 because it seems dss is including it
+    def hour_to_time(self, mon_name, plot_name=None):
+        if plot_name is not None:
+            mon_name = self.plot_list_dict[str(plot_name)]
+        csv_name = str(self.dss_model_name) + "_Mon_" + str(mon_name) + "_1"    # _1 because it seems dss is including it
         csv_file_path = self.dss_output_path.joinpath(csv_name + '.csv')
         csvread = pd.read_csv(csv_file_path)
         csvread.rename(columns={'hour': 'Time'}, inplace=True)
         csvread.to_csv(csv_file_path)
 
-    def hour_to_time(self, plot_name):
-        csv_name = str(self.dss_model_name) + "_Mon_" + str(self.plot_list_dict[str(plot_name)]) + "_1"    # _1 because it seems dss is including it
-        csv_file_path = self.dss_output_path.joinpath(csv_name + '.csv')
-        csvread = pd.read_csv(csv_file_path)
-        csvread.rename(columns={'hour': 'Time'}, inplace=True)
-        csvread.to_csv(csv_file_path)
+    def _del_signal_plot(self):
+        current_item = self.list_dss_plot.currentItem()
+        row = self.list_dss_plot.currentRow()
+        if current_item:
+            plot_name = str(current_item.text())
+            if plot_name in self.plot_list_dict.keys():
+                self.plot_list_dict.pop(plot_name)
+                self.list_dss_plot.takeItem(row)
 
     def del_signal_plot_dclick(self, list_item):
-        current_item = self.list_dss_plot.currentItem()
-        row = self.list_dss_plot.currentRow()
-        if current_item:
-            plot_name = str(current_item.text())
-            if plot_name in self.plot_list_dict.keys():
-                self.plot_list_dict.pop(plot_name)
-                self.list_dss_plot.takeItem(row)
+        self._del_signal_plot()
 
     def del_signal_plot(self):
-        current_item = self.list_dss_plot.currentItem()
-        row = self.list_dss_plot.currentRow()
-        if current_item:
-            plot_name = str(current_item.text())
-            if plot_name in self.plot_list_dict.keys():
-                self.plot_list_dict.pop(plot_name)
-                self.list_dss_plot.takeItem(row)
+        self._del_signal_plot()
 
     def clear_signal_plot(self):
         self.list_dss_plot.clear()
@@ -588,45 +532,47 @@ class Mon_obj(QtWidgets.QDialog, Ui_objects):
 
             hours = csvread["Time"] + (csvread["t(sec)"] / 3600)
 
-            if mode == "0":
-                p1ylabel = "Vrms (V)"
-                p1label = ["V1", "V2", "V3"]
-                p2label = ["I1", "I2", "I3"]
-                p2ylabel = "Irms (A)"
-                p1keys = ["V1", "V2", "V3"]
-                p2keys = ["I1", "I2", "I3"]
-                subplotsize = 220
-                fig = plt.figure(figsize=(12, 6))
-                p1title = item_chunks[0] + " Phase to Neutral Voltage " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-                p2title = item_chunks[0] + " Phase Current " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-                p3title = item_chunks[0] + " Phase Voltage Angle " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-                p4title = item_chunks[0] + " Phase Current Angle " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-            elif mode == "1":
-                p1ylabel = "Active power (kW)"
-                p2ylabel = "Reactive power (kVAR)"
-                p1label = ["P1", "P2", "P3"]
-                p2label = ["Q1", "Q2", "Q3"]
-                p1keys = ["P1 (kW)", "P2 (kW)", "P3 (kW)"]
-                p2keys = ["Q1 (kvar)", "Q2 (kvar)", "Q3 (kvar)"]
-                subplotsize = 120
-                fig = plt.figure(figsize=(12, 3.8))
-                p1title = item_chunks[0] + " Phase Active Power " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-                p2title = item_chunks[0] + " Phase Reactive Power " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-                p3title = item_chunks[0] + " Phase Voltage Angle " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-                p4title = item_chunks[0] + " Phase Current Angle " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
-            else:
-                p1ylabel = "Vrms (V)"
-                p2ylabel = "Irms (A)"
-                p1label = ["V1", "V2", "V3"]
-                p2label = ["I1", "I2", "I3"]
-                p1keys = ["V1", "V2", "V3"]
-                p2keys = ["I1", "I2", "I3"]
-                subplotsize = 220
-                fig = plt.figure(figsize=(12, 6))
-                p1title = item_chunks[0] + " Phase to Neutral Voltage " + item_chunks[(len(item_chunks) - 2)] + " " + item_chunks[(len(item_chunks) - 1)]
-                p2title = item_chunks[0] + " Phase Current " + item_chunks[(len(item_chunks) - 2)] + " " + item_chunks[(len(item_chunks) - 1)]
-                p3title = item_chunks[0] + " Phase Voltage Angle " + item_chunks[(len(item_chunks) - 2)] + " " + item_chunks[(len(item_chunks) - 1)]
-                p4title = item_chunks[0] + " Phase Current Angle " + item_chunks[(len(item_chunks) - 2)] + " " + item_chunks[(len(item_chunks) - 1)]
+            mode_cfg = {
+                "0": {
+                    "p1ylabel": "Vrms (V)",
+                    "p2ylabel": "Irms (A)",
+                    "p1label": ["V1", "V2", "V3"],
+                    "p2label": ["I1", "I2", "I3"],
+                    "p1keys": ["V1", "V2", "V3"],
+                    "p2keys": ["I1", "I2", "I3"],
+                    "subplotsize": 220,
+                    "figsize": (12, 6),
+                    "p1title_text": "Phase to Neutral Voltage",
+                    "p2title_text": "Phase Current",
+                },
+                "1": {
+                    "p1ylabel": "Active power (kW)",
+                    "p2ylabel": "Reactive power (kVAR)",
+                    "p1label": ["P1", "P2", "P3"],
+                    "p2label": ["Q1", "Q2", "Q3"],
+                    "p1keys": ["P1 (kW)", "P2 (kW)", "P3 (kW)"],
+                    "p2keys": ["Q1 (kvar)", "Q2 (kvar)", "Q3 (kvar)"],
+                    "subplotsize": 120,
+                    "figsize": (12, 3.8),
+                    "p1title_text": "Phase Active Power",
+                    "p2title_text": "Phase Reactive Power",
+                },
+            }
+            # `mode` above is initialized to "0" and only ever reassigned to "0" or
+            # "1" (VOLTAGE/POWER check), so it is always one of these two keys.
+            cfg = mode_cfg[mode]
+            p1ylabel = cfg["p1ylabel"]
+            p2ylabel = cfg["p2ylabel"]
+            p1label = cfg["p1label"]
+            p2label = cfg["p2label"]
+            p1keys = cfg["p1keys"]
+            p2keys = cfg["p2keys"]
+            subplotsize = cfg["subplotsize"]
+            fig = plt.figure(figsize=cfg["figsize"])
+            p1title = item_chunks[0] + " " + cfg["p1title_text"] + " " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
+            p2title = item_chunks[0] + " " + cfg["p2title_text"] + " " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
+            p3title = item_chunks[0] + " Phase Voltage Angle " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
+            p4title = item_chunks[0] + " Phase Current Angle " + item_chunks[(len(item_chunks)-2)] + " " + item_chunks[(len(item_chunks)-1)]
 
             p1 = plt.subplot(subplotsize+1)
             # plt.ion()
@@ -870,9 +816,9 @@ def append_commands(mdl, mask_handle):
 def sim_with_opendss(mdl, mask_handle):
     try:
         comp_handle = mdl.get_parent(mask_handle)
-    except:
+    except Exception as e:
         mdl.info(
-            "If this SimDSS component was copied from another model, please save and reload this model or add a new SimDSS from the Library Explorer.")
+            "If this SimDSS component was copied from another model, please save and reload this model or add a new SimDSS from the Library Explorer. ({})".format(e))
         raise Exception()
 
     import opendssdirect as dss

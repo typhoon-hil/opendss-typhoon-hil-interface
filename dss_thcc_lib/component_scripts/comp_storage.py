@@ -106,18 +106,6 @@ def update_mode_int_comp(mdl, mask_handle):
 def load_loadshape(mdl, container_handle):
     import os
 
-    # try:
-    #     from tse_to_opendss.tse2tpt_base_converter import tse2tpt
-    #     import tse_to_opendss
-    # except:
-    #     # If running from development folder instead of installed package
-    #     dss_module_folder = str(pathlib.Path(__file__).parent.parent.parent.parent)
-    #     if not dss_module_folder in sys.path:
-    #         sys.path.append(dss_module_folder)
-    #
-    #     from tse_to_opendss.tse2tpt_base_converter import tse2tpt
-    #     import tse_to_opendss
-
     import dss_thcc_lib.gui_scripts.load_object as load_obj
 
     # Find objects file
@@ -229,10 +217,10 @@ def get_all_circuit_storages(mdl, mask_handle, parent_comp=None):
                 component_list.append(comp)
             elif not type_name:  # Component is a subsystem
                 component_list.extend(get_all_circuit_storages(mdl, mdl.get_mask(comp), parent_comp=comp))
-        except:
+        except Exception as e:
             # Some components (such as ports and connections) cannot be used with
             # get_component_type_name
-            pass
+            mdl.info(f"get_all_circuit_storages: skipping component that could not be inspected: {e}")
     # Return the list of component handles
     return component_list
 
@@ -288,6 +276,23 @@ def restore_all_storages_points(mdl, mask_handle):
             storage_mask_handle = mdl.get_mask(storage)
             read_loadshape_from_json(mdl, storage_mask_handle)
 
+def build_loadshape_entry(npts, mult, interval, useactual, loadshape_from_file,
+                          loadshape_from_file_path, loadshape_from_file_header,
+                          loadshape_from_file_column):
+    return {
+        "npts": npts,
+        "mult": mult,
+        "interval": interval,
+        "interval_unit": "h",
+        "hour": "",
+        "useactual": str(useactual),
+        "csv_file": str(loadshape_from_file),
+        "csv_path": loadshape_from_file_path,
+        "headers": str(loadshape_from_file_header),
+        "column": loadshape_from_file_column
+    }
+
+
 def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
     global got_loadshape_points_list
 
@@ -340,33 +345,17 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
                               f" Please edit or choose a new LoadShape.", context=mdl.get_parent(mask_handle))
                 if loadshape_name not in general_objects_dict.get("loadshapes"):
                     with open(general_objects_json, 'w') as f:
-                        new_loadshape_dict = {
-                            "npts": str(len(current_points)),
-                            "mult": "[]",
-                            "interval": interval,
-                            "interval_unit": "h",
-                            "hour": "",
-                            "useactual": str(useactual),
-                            "csv_file": str(loadshape_from_file),
-                            "csv_path": loadshape_from_file_path,
-                            "headers": str(loadshape_from_file_header),
-                            "column": loadshape_from_file_column
-                        }
+                        new_loadshape_dict = build_loadshape_entry(
+                            str(len(current_points)), "[]", interval, useactual,
+                            loadshape_from_file, loadshape_from_file_path,
+                            loadshape_from_file_header, loadshape_from_file_column)
                         general_objects_dict.get("loadshapes")[loadshape_name] = new_loadshape_dict
                         f.write(json.dumps(general_objects_dict, indent=4))
             elif not loadshape_points:
-                new_loadshape_dict = {
-                    "npts": str(len(current_points)),
-                    "mult": str(current_points),
-                    "interval": interval,
-                    "interval_unit": "h",
-                    "hour": "",
-                    "useactual": str(useactual),
-                    "csv_file": str(loadshape_from_file),
-                    "csv_path": loadshape_from_file_path,
-                    "headers": str(loadshape_from_file_header),
-                    "column": loadshape_from_file_column
-                }
+                new_loadshape_dict = build_loadshape_entry(
+                    str(len(current_points)), str(current_points), interval, useactual,
+                    loadshape_from_file, loadshape_from_file_path,
+                    loadshape_from_file_header, loadshape_from_file_column)
 
                 general_objects_dict.get("loadshapes")[loadshape_name] = new_loadshape_dict
                 with open(general_objects_json, 'w') as f:
@@ -379,18 +368,10 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
             if not data_folder_path.is_dir():
                 data_folder_path.mkdir(parents=True)
             with open(general_objects_json, 'w') as f:
-                new_loadshape_dict = {
-                    "npts": str(len(current_points)),
-                    "mult": str(current_points),
-                    "interval": interval,
-                    "interval_unit": "h",
-                    "hour": "",
-                    "useactual": str(useactual),
-                    "csv_file": str(loadshape_from_file),
-                    "csv_path": loadshape_from_file_path,
-                    "headers": str(loadshape_from_file_header),
-                    "column": loadshape_from_file_column
-                }
+                new_loadshape_dict = build_loadshape_entry(
+                    str(len(current_points)), str(current_points), interval, useactual,
+                    loadshape_from_file, loadshape_from_file_path,
+                    loadshape_from_file_header, loadshape_from_file_column)
                 f.write(json.dumps({"loadshapes": {loadshape_name: new_loadshape_dict}}, indent=4))
 
     if comp_handle not in got_loadshape_points_list:
@@ -431,11 +412,9 @@ def update_frequency_property(mdl, mask_handle, init=False):
         toggle_frequency_prop(mdl, mask_handle)
 
 def port_dynamics(mdl, mask_handle, caller_prop_handle=None, init=False):
-    comp_handle = mdl.get_parent(mask_handle)
-    deleted_ports = []
-    created_ports = {}
-
-    return created_ports, deleted_ports
+    # Intentional placeholder: Storage has no dynamic ports; kept for interface
+    # consistency with other components that call port_dynamics.
+    return {}, []
 
 def define_icon(mdl, mask_handle):
     mdl.set_component_icon_image(mask_handle, "images/storage.svg")

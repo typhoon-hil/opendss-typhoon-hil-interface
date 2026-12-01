@@ -16,28 +16,23 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
     :return:
 
     """
-    # Property Registration
-    connection_prop = mdl.prop(container_handle, "connection")
-    phases_prop = mdl.prop(container_handle, "phases")
-    power_ref_prop = mdl.prop(container_handle, "power_ref")
-    t_mode_prop = mdl.prop(container_handle, "t_mode")
-    filter_type_prop = mdl.prop(container_handle, "filter_type")
-
     new_value = None
     if init:
         return
 
+    prop_name = None
     if caller_prop_handle:
         new_value = mdl.get_property_value(caller_prop_handle)
+        prop_name = mdl.get_name(caller_prop_handle)
 
     # ------------------------------------------------------------------------------------------------------------------
     #  "connection" property code
     # ------------------------------------------------------------------------------------------------------------------
-    if caller_prop_handle == connection_prop:
+    if prop_name == "connection":
         # Connection function is changed to support just single-phase configuration (for now)
         comp_handle = mdl.get_parent(container_handle)
         # port_dynamics function to support container component
-        port_dynamics(mdl, container_handle, connection_prop)
+        port_dynamics(mdl, container_handle, caller_prop_handle)
         # Connections and Internal Items
         ntag_handle = mdl.get_item("gnd_src", parent=comp_handle, item_type="tag")
 
@@ -63,16 +58,13 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
     # ------------------------------------------------------------------------------------------------------------------
     #  "phases" property code
     # ------------------------------------------------------------------------------------------------------------------
-    elif caller_prop_handle == phases_prop:
+    elif prop_name == "phases":
 
         comp_handle = mdl.get_parent(container_handle)
         # port_dynamics function to support container component
-        port_dynamics(mdl, container_handle, phases_prop)
+        port_dynamics(mdl, container_handle, caller_prop_handle)
         # Connections and Internal Items
         phase_names = ["B", "C"]
-        port_handles = [mdl.get_item(pname, parent=comp_handle, item_type="port") for pname in ["B1", "C1"]]
-        ground_handle = mdl.get_item("gnd_tag", parent=comp_handle, item_type="tag")
-        xpos_ref = mdl.get_position(mdl.get_item("InvLeg_A", parent=comp_handle))[0]
         inv_leg_handles = [mdl.get_item(cname, parent=comp_handle) for cname in ["InvLeg_B", "InvLeg_C"]]
         mod_handles = [mdl.get_item(tname, parent=comp_handle, item_type="tag")
                        for tname in ["from_modB", "from_modC"]]
@@ -85,11 +77,8 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
         ct_vmeas_handles = [mdl.get_item(cname, parent=comp_handle) for cname in ["ct_VB", "ct_VC"]]
         # Controller
         inv_control_handle = mdl.get_item("InvControl", parent=comp_handle)
-        inv_control_pos = mdl.get_position(inv_control_handle)
         vlist_handle = mdl.get_item("Vlist", parent=comp_handle)
-        vlist_pos = mdl.get_position(vlist_handle)
         ilist_handle = mdl.get_item("Ilist", parent=comp_handle)
-        ilist_pos = mdl.get_position(ilist_handle)
         goto_mod_handles = [mdl.get_item(tname, parent=comp_handle, item_type="tag")
                             for tname in ["mod_vb", "mod_vc"]]
         bus_mod_handle = mdl.get_item("Bus Split mod", parent=comp_handle)
@@ -97,9 +86,13 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
                            for tname in ["en_swB", "en_swC"]]
         term_en_handles = [mdl.get_item(tname, parent=comp_handle)
                            for tname in ["term_enB", "term_enC"]]
-        filter_type = mdl.get_property_disp_value(mdl.prop(container_handle, "filter_type"))
 
         if new_value == "3":
+            # Handles only needed when switching to 3-phase
+            port_handles = [mdl.get_item(pname, parent=comp_handle, item_type="port") for pname in ["B1", "C1"]]
+            ground_handle = mdl.get_item("gnd_tag", parent=comp_handle, item_type="tag")
+            xpos_ref = mdl.get_position(mdl.get_item("InvLeg_A", parent=comp_handle))[0]
+            filter_type = mdl.get_property_disp_value(mdl.prop(container_handle, "filter_type"))
             # mod_handles
             for cnt, fhandle in enumerate(term_mod_handles):
                 if fhandle:
@@ -132,7 +125,8 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
                     mdl.create_connection(mdl.term(leg_handle, "sw"), goto_en_handles[cnt])
                     prop_values = ["rl1_resistance", "rl1_inductance", "rc_resistance", "rc_capacitance",
                                    "rl2_resistance", "rl2_inductance", "ts"]
-                    [mdl.set_property_value(mdl.prop(leg_handle, prop), prop) for prop in prop_values]
+                    for prop in prop_values:
+                        mdl.set_property_value(mdl.prop(leg_handle, prop), prop)
                     mdl.set_property_value(mdl.prop(leg_handle, "filter_type"), filter_type)
                     mdl.set_property_value(mdl.prop(leg_handle, "sw_r"), "pv_r")
             # Control
@@ -151,6 +145,8 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
                 mdl.set_property_value(mdl.prop(bus_mod_handle, "outputs"), "3")
                 mdl.create_connection(mdl.term(bus_mod_handle, "out2"), goto_mod_handles[1])
         else:
+            vlist_pos = mdl.get_position(vlist_handle)
+            ilist_pos = mdl.get_position(ilist_handle)
             # inv_legs
             for cnt, leg_handle in enumerate(inv_leg_handles):
                 if leg_handle:
@@ -229,7 +225,7 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
     # ------------------------------------------------------------------------------------------------------------------
     #  "power_ref" property code
     # ------------------------------------------------------------------------------------------------------------------
-    elif caller_prop_handle == power_ref_prop:
+    elif prop_name == "power_ref":
 
         comp_handle = mdl.get_parent(container_handle)
         port_dynamics(mdl, container_handle, caller_prop_handle)
@@ -247,9 +243,11 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
         temp_port_handle = mdl.get_item("Temperature_p", parent=comp_handle, item_type="port")
         time_port_handle = mdl.get_item("Time_p", parent=comp_handle, item_type="port")
 
-        irrad_attrib = get_port_const_attributes(mdl, container_handle, "Irradiance")
-        temp_attrib = get_port_const_attributes(mdl, container_handle, "Temperature")
-        time_attrib = get_port_const_attributes(mdl, container_handle, "Time")
+        power_ref_disp = mdl.get_property_disp_value(mdl.prop(container_handle, "power_ref"))
+        phases_disp = mdl.get_property_disp_value(mdl.prop(container_handle, "phases"))
+        irrad_attrib = get_port_const_attributes(mdl, container_handle, "Irradiance", power_ref_disp, phases_disp)
+        temp_attrib = get_port_const_attributes(mdl, container_handle, "Temperature", power_ref_disp, phases_disp)
+        time_attrib = get_port_const_attributes(mdl, container_handle, "Time", power_ref_disp, phases_disp)
 
         t_mode = mdl.get_property_value(mdl.prop(container_handle, "t_mode"))
 
@@ -373,10 +371,10 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
     # ------------------------------------------------------------------------------------------------------------------
     #  "t_mode" property code
     # ------------------------------------------------------------------------------------------------------------------
-    elif caller_prop_handle == t_mode_prop:
+    elif prop_name == "t_mode":
 
         comp_handle = mdl.get_parent(container_handle)
-        power_ref = mdl.get_property_value(power_ref_prop)
+        power_ref = mdl.get_property_value(mdl.prop(container_handle, "power_ref"))
         port_dynamics(mdl, container_handle, caller_prop_handle)
 
         irrad_handle = mdl.get_item("Irradiance_p", parent=comp_handle, item_type="port")
@@ -416,7 +414,7 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
     # ------------------------------------------------------------------------------------------------------------------
     #  "filter_type" property code
     # ------------------------------------------------------------------------------------------------------------------
-    elif caller_prop_handle == filter_type_prop:
+    elif prop_name == "filter_type":
 
         comp_handle = mdl.get_parent(container_handle)
         inv_handles = [mdl.get_item(inv_name, parent=comp_handle) for inv_name in ["InvLeg_A", "InvLeg_B", "InvLeg_C"]]
@@ -466,13 +464,18 @@ def mask_dialog_dynamics(mdl, container_handle, caller_prop_handle=None, init=Fa
         rl2_properties = [mdl.prop(container_handle, pname) for pname in ["rl2_resistance", "rl2_inductance"]]
 
         if new_value == "L":
-            [mdl.show_property(prop) for prop in rl1_properties]
-            [mdl.hide_property(prop) for prop in rl2_properties + rc_properties]
+            for prop in rl1_properties:
+                mdl.show_property(prop)
+            for prop in rl2_properties + rc_properties:
+                mdl.hide_property(prop)
         elif new_value == "LC":
-            [mdl.show_property(prop) for prop in rl1_properties + rc_properties]
-            [mdl.hide_property(prop) for prop in rl2_properties]
+            for prop in rl1_properties + rc_properties:
+                mdl.show_property(prop)
+            for prop in rl2_properties:
+                mdl.hide_property(prop)
         elif new_value == "LCL":
-            [mdl.show_property(prop) for prop in rl1_properties + rc_properties + rl2_properties]
+            for prop in rl1_properties + rc_properties + rl2_properties:
+                mdl.show_property(prop)
 
 
 def port_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
@@ -523,9 +526,11 @@ def port_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
             port_names = ["C1"]
         port_handles = [mdl.get_item(pname, parent=comp_handle, item_type="port") for pname in port_names]
         if new_value == "3":
+            power_ref = mdl.get_property_disp_value(mdl.prop(container_handle, "power_ref"))
+            phases = mdl.get_property_disp_value(mdl.prop(container_handle, "phases"))
             for cnt, phandle in enumerate(port_handles):
                 if not phandle:
-                    port_param = get_port_const_attributes(mdl, container_handle, port_names[cnt])
+                    port_param = get_port_const_attributes(mdl, container_handle, port_names[cnt], power_ref, phases)
                     nport_handle = mdl.create_port(name=port_param["name"],
                                                    parent=comp_handle,
                                                    position=port_param["pos"],
@@ -542,20 +547,18 @@ def port_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
 
         power_ref = mdl.get_property_disp_value(mdl.prop(container_handle, "power_ref"))
         mode = mdl.get_property_disp_value(mdl.prop(container_handle, "t_mode"))
+        phases = mdl.get_property_disp_value(mdl.prop(container_handle, "phases"))
 
-        # pmpp_attrib = get_port_const_attributes(mdl, container_handle, "Pmpp")
-        irrad_attrib = get_port_const_attributes(mdl, container_handle, "Irradiance")
-        temp_attrib = get_port_const_attributes(mdl, container_handle, "Temperature")
-        time_attrib = get_port_const_attributes(mdl, container_handle, "Time")
+        irrad_attrib = get_port_const_attributes(mdl, container_handle, "Irradiance", power_ref, phases)
+        temp_attrib = get_port_const_attributes(mdl, container_handle, "Temperature", power_ref, phases)
+        time_attrib = get_port_const_attributes(mdl, container_handle, "Time", power_ref, phases)
 
-        # pmpp_handle = mdl.get_item(pmpp_attrib.get("name"), parent=comp_handle, item_type="port")
         irrad_handle = mdl.get_item(irrad_attrib.get("name"), parent=comp_handle, item_type="port")
         temp_handle = mdl.get_item(temp_attrib.get("name"), parent=comp_handle, item_type="port")
         time_handle = mdl.get_item(time_attrib.get("name"), parent=comp_handle, item_type="port")
 
         if power_ref == "Internal Scada Input":
 
-            # mdl.delete_item(pmpp_handle) if pmpp_handle else None
             mdl.delete_item(irrad_handle) if irrad_handle else None
             mdl.delete_item(temp_handle) if temp_handle else None
             mdl.delete_item(time_handle) if time_handle else None
@@ -564,16 +567,6 @@ def port_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
 
             if mode == "Index":
                 mdl.delete_item(time_handle) if time_handle else None
-                """
-                if not pmpp_handle:
-                    pmpp_handle = mdl.create_port(name=pmpp_attrib.get("name"),
-                                                  parent=comp_handle,
-                                                  label=pmpp_attrib.get("label"),
-                                                  kind="sp",
-                                                  terminal_position=pmpp_attrib.get("term_pos"),
-                                                  position=pmpp_attrib.get("pos"),
-                                                  direction="in")
-                """
 
                 if not irrad_handle:
                     irrad_handle = mdl.create_port(name=irrad_attrib.get("name"),
@@ -594,7 +587,6 @@ def port_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
                                                   direction="in")
 
             elif mode == "Time value (h)":
-                # mdl.delete_item(pmpp_handle) if pmpp_handle else None
                 mdl.delete_item(irrad_handle) if irrad_handle else None
                 mdl.delete_item(temp_handle) if temp_handle else None
                 if not time_handle:
@@ -606,9 +598,12 @@ def port_dynamics(mdl, container_handle, caller_prop_handle=None, init=False):
                                                   position=time_attrib.get("pos"),
                                                   direction="in")
 
+    power_ref_disp = mdl.get_property_disp_value(mdl.prop(container_handle, "power_ref"))
+    phases_disp = mdl.get_property_disp_value(mdl.prop(container_handle, "phases"))
     port_names = ["A1", "B1", "C1", "N1"]
     port_handles = [mdl.get_item(pname, parent=comp_handle, item_type="port") for pname in port_names]
-    port_attrib = [get_port_const_attributes(mdl, container_handle, pname) for pname in port_names]
+    port_attrib = [get_port_const_attributes(mdl, container_handle, pname, power_ref_disp, phases_disp)
+                   for pname in port_names]
     for idx, phandle in enumerate(port_handles):
         if phandle:
             mdl.set_port_properties(phandle, terminal_position=port_attrib[idx].get("term_pos"))
@@ -638,12 +633,16 @@ def define_icon(mdl, container_handle):
         mdl.disp_component_icon_text(mask_handle, "Time Series", relpos_x=0.32, relpos_y=0.06, trim_factor=1.0, size=6)
 
 
-def get_port_const_attributes(mdl, container_handle, port_name):
+def get_port_const_attributes(mdl, container_handle, port_name, power_ref=None, phases=None):
     """
-
+    :param power_ref: optional pre-fetched power_ref display value, to avoid re-fetching it
+        when this function is called repeatedly (e.g. once per port) by the same caller.
+    :param phases: optional pre-fetched phases display value, same rationale as power_ref.
     """
-    power_ref = mdl.get_property_disp_value(mdl.prop(container_handle, "power_ref"))
-    phases = mdl.get_property_disp_value(mdl.prop(container_handle, "phases"))
+    if power_ref is None:
+        power_ref = mdl.get_property_disp_value(mdl.prop(container_handle, "power_ref"))
+    if phases is None:
+        phases = mdl.get_property_disp_value(mdl.prop(container_handle, "phases"))
 
     if phases == "3":
         term_positions = [[40.0, -32.0], [40.0, 0.0], [40.0, 32.0], [40.0, 32.0]]
@@ -666,12 +665,22 @@ def get_port_const_attributes(mdl, container_handle, port_name):
     return port_dict[port_name]
 
 
-def load_loadshape(mdl, container_handle):
+def _open_object_loader(mdl, container_handle, obj_type, name_prop):
+    """
+    Resolves the general_objects.json file for the current model and opens the LoadObject
+    dialog for the given obj_type, pre-selecting the object currently named by name_prop
+    when a matching entry is found.
+
+    :param mdl:
+    :param container_handle: kept for interface symmetry with the callers; not used directly here.
+    :param obj_type: "LoadShape" / "XYCurve" / "TShape"
+    :param name_prop: property handle holding the currently selected object's name.
+    :return: the LoadObject dialog instance (caller should call .exec() on it).
+    """
     import os
     import dss_thcc_lib.gui_scripts.load_object as load_obj
     import pathlib
     import json
-    import ast
 
     # Find objects file
     mdlfile = mdl.get_model_file_path()
@@ -681,11 +690,8 @@ def load_loadshape(mdl, container_handle):
     dss_folder_path = pathlib.Path(mdlfile_target_folder).joinpath('dss')
     fname = os.path.join(dss_folder_path, 'data', 'general_objects.json')
 
-    loadshape_name_prop = mdl.prop(container_handle, "loadshape_name")
-    loadshape_name = mdl.get_property_disp_value(loadshape_name_prop)
-    loadshape_name = "" if loadshape_name == "-" else loadshape_name
-
-    obj_type = "LoadShape"
+    name = mdl.get_property_disp_value(name_prop)
+    name = "" if name == "-" else name
 
     try:
         with open(fname, 'r') as f:
@@ -694,9 +700,18 @@ def load_loadshape(mdl, container_handle):
         obj_dicts = None
 
     if obj_dicts:
-        new_load_window = load_obj.LoadObject(mdl, obj_type, obj_dicts=obj_dicts, starting_object=loadshape_name)
+        new_load_window = load_obj.LoadObject(mdl, obj_type, obj_dicts=obj_dicts, starting_object=name)
     else:
         new_load_window = load_obj.LoadObject(mdl, obj_type)
+
+    return new_load_window
+
+
+def load_loadshape(mdl, container_handle):
+    import ast
+
+    loadshape_name_prop = mdl.prop(container_handle, "loadshape_name")
+    new_load_window = _open_object_loader(mdl, container_handle, "LoadShape", loadshape_name_prop)
 
     if new_load_window.exec():
 
@@ -805,22 +820,9 @@ def verify_time_loadshape_sizes(mdl, mask_handle, caller=None):
 
 def load_xycurve(mdl, container_handle, caller_prop_handle):
 
-    import os
-    import dss_thcc_lib.gui_scripts.load_object as load_obj
     # Using the importLib as debug
     # import importlib
     # importlib.reload(load_obj)
-    import pathlib
-    import json
-    import ast
-
-    # Find objects file
-    mdlfile = mdl.get_model_file_path()
-    mdlfile_name = pathlib.Path(mdlfile).stem
-    mdlfile_folder = pathlib.Path(mdlfile).parents[0]
-    mdlfile_target_folder = mdlfile_folder.joinpath(mdlfile_name + ' Target files')
-    dss_folder_path = pathlib.Path(mdlfile_target_folder).joinpath('dss')
-    fname = os.path.join(dss_folder_path, 'data', 'general_objects.json')
 
     obj_type = "XYCurve"
     if caller_prop_handle == mdl.prop(container_handle, "load_xycurve_eff"):
@@ -828,19 +830,7 @@ def load_xycurve(mdl, container_handle, caller_prop_handle):
     elif caller_prop_handle == mdl.prop(container_handle, "load_xycurve_cf"):
         xycurve_name_prop = mdl.prop(container_handle, "xycurve_name_cf")
 
-    xycurve_name = mdl.get_property_disp_value(xycurve_name_prop)
-    xycurve_name = "" if xycurve_name == "-" else xycurve_name
-
-    try:
-        with open(fname, 'r') as f:
-            obj_dicts = json.load(f)
-    except FileNotFoundError:
-        obj_dicts = None
-
-    if obj_dicts:
-        new_load_window = load_obj.LoadObject(mdl, obj_type, obj_dicts=obj_dicts, starting_object=xycurve_name)
-    else:
-        new_load_window = load_obj.LoadObject(mdl, obj_type)
+    new_load_window = _open_object_loader(mdl, container_handle, obj_type, xycurve_name_prop)
 
     if new_load_window.exec():
 
@@ -879,38 +869,14 @@ def load_xycurve(mdl, container_handle, caller_prop_handle):
 
 def load_tshape(mdl, container_handle, caller_prop_handle):
 
-    import os
-    import dss_thcc_lib.gui_scripts.load_object as load_obj
     # Using the importLib as debug
     # import importlib
     # importlib.reload(load_obj)
-    import pathlib
-    import json
     import ast
-
-    # Find objects file
-    mdlfile = mdl.get_model_file_path()
-    mdlfile_name = pathlib.Path(mdlfile).stem
-    mdlfile_folder = pathlib.Path(mdlfile).parents[0]
-    mdlfile_target_folder = mdlfile_folder.joinpath(mdlfile_name + ' Target files')
-    dss_folder_path = pathlib.Path(mdlfile_target_folder).joinpath('dss')
-    fname = os.path.join(dss_folder_path, 'data', 'general_objects.json')
 
     obj_type = "TShape"
     tshape_name_prop = mdl.prop(container_handle, "tshape_name")
-    tshape_name = mdl.get_property_disp_value(tshape_name_prop)
-    tshape_name = "" if tshape_name == "-" else tshape_name
-
-    try:
-        with open(fname, 'r') as f:
-            obj_dicts = json.load(f)
-    except FileNotFoundError:
-        obj_dicts = None
-
-    if obj_dicts:
-        new_load_window = load_obj.LoadObject(mdl, obj_type, obj_dicts=obj_dicts, starting_object=tshape_name)
-    else:
-        new_load_window = load_obj.LoadObject(mdl, obj_type)
+    new_load_window = _open_object_loader(mdl, container_handle, obj_type, tshape_name_prop)
 
     if new_load_window.exec():
 
@@ -949,6 +915,27 @@ def load_tshape(mdl, container_handle, caller_prop_handle):
         mdl.set_property_value(tshape_hour_prop, time_range_str) # Non-visible prop
 
 
+def _build_loadshape_dict(current_points, interval, useactual, loadshape_from_file, loadshape_from_file_path,
+                           loadshape_from_file_header, loadshape_from_file_column, mult=None):
+    """
+    Builds the general_objects.json entry for a LoadShape.
+
+    :param mult: explicit "mult" value; when omitted, defaults to str(current_points) (the common case).
+    """
+    return {
+        "npts": str(len(current_points)),
+        "mult": mult if mult is not None else str(current_points),
+        "interval": interval,
+        "interval_unit": "h",
+        "hour": "",
+        "useactual": str(useactual),
+        "csv_file": str(loadshape_from_file),
+        "csv_path": loadshape_from_file_path,
+        "headers": str(loadshape_from_file_header),
+        "column": loadshape_from_file_column
+    }
+
+
 def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
     global got_loadshape_points_list
 
@@ -956,7 +943,7 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
 
     try:
         current_points = ast.literal_eval(mdl.get_property_disp_value(mdl.prop(mask_handle, "loadshape")))
-    except:
+    except Exception as e:
         current_points = []
     useactual = mdl.get_property_disp_value(mdl.prop(mask_handle, "useactual"))
     interval = mdl.get_property_disp_value(mdl.prop(mask_handle, "loadshape_int"))
@@ -1001,33 +988,16 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
                               f" Please edit or choose a new LoadShape.", context=mdl.get_parent(mask_handle))
                 if loadshape_name not in general_objects_dict.get("loadshapes"):
                     with open(general_objects_json, 'w') as f:
-                        new_loadshape_dict = {
-                            "npts": str(len(current_points)),
-                            "mult": "[]",
-                            "interval": interval,
-                            "interval_unit": "h",
-                            "hour": "",
-                            "useactual": str(useactual),
-                            "csv_file": str(loadshape_from_file),
-                            "csv_path": loadshape_from_file_path,
-                            "headers": str(loadshape_from_file_header),
-                            "column": loadshape_from_file_column
-                        }
+                        new_loadshape_dict = _build_loadshape_dict(
+                            current_points, interval, useactual, loadshape_from_file,
+                            loadshape_from_file_path, loadshape_from_file_header,
+                            loadshape_from_file_column, mult="[]")
                         general_objects_dict.get("loadshapes")[loadshape_name] = new_loadshape_dict
                         f.write(json.dumps(general_objects_dict, indent=4))
             elif not loadshape_points:
-                new_loadshape_dict = {
-                    "npts": str(len(current_points)),
-                    "mult": str(current_points),
-                    "interval": interval,
-                    "interval_unit": "h",
-                    "hour": "",
-                    "useactual": str(useactual),
-                    "csv_file": str(loadshape_from_file),
-                    "csv_path": loadshape_from_file_path,
-                    "headers": str(loadshape_from_file_header),
-                    "column": loadshape_from_file_column
-                }
+                new_loadshape_dict = _build_loadshape_dict(
+                    current_points, interval, useactual, loadshape_from_file,
+                    loadshape_from_file_path, loadshape_from_file_header, loadshape_from_file_column)
 
                 general_objects_dict.get("loadshapes")[loadshape_name] = new_loadshape_dict
                 with open(general_objects_json, 'w') as f:
@@ -1040,18 +1010,9 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
             if not data_folder_path.is_dir():
                 data_folder_path.mkdir(parents=True)
             with open(general_objects_json, 'w') as f:
-                new_loadshape_dict = {
-                    "npts": str(len(current_points)),
-                    "mult": str(current_points),
-                    "interval": interval,
-                    "interval_unit": "h",
-                    "hour": "",
-                    "useactual": str(useactual),
-                    "csv_file": str(loadshape_from_file),
-                    "csv_path": loadshape_from_file_path,
-                    "headers": str(loadshape_from_file_header),
-                    "column": loadshape_from_file_column
-                }
+                new_loadshape_dict = _build_loadshape_dict(
+                    current_points, interval, useactual, loadshape_from_file,
+                    loadshape_from_file_path, loadshape_from_file_header, loadshape_from_file_column)
                 f.write(json.dumps({"loadshapes": {loadshape_name: new_loadshape_dict}}, indent=4))
 
     if comp_handle not in got_loadshape_points_list:

@@ -12,6 +12,169 @@ def pos_offset(pos):
     return x0 + pos_x, y0 + pos_y
 
 
+def _configure_three_phase_meter(mdl, comp_handle, meter_positions, new_prop_values,
+                                  create_out_ports, num_phases):
+    # Delete single phase meters, signal ports and tags
+    for phase in "ABC":
+        meter = mdl.get_item(f"meter_{phase}", parent=comp_handle)
+        if meter:
+            mdl.delete_item(meter)
+
+        out_port = mdl.get_item(
+            f"out_{phase}",
+            parent=comp_handle,
+            item_type="port",
+        )
+        if out_port:
+            mdl.delete_item(out_port)
+
+        tag = mdl.get_item(f"tag_{phase}", parent=comp_handle)
+        if tag:
+            mdl.delete_item(tag)
+
+    # Create measurement component
+    meter_abc = mdl.get_item(f"meter_ABC", parent=comp_handle)
+    if not meter_abc:
+        meter_abc = mdl.create_component(
+            "core/Three-phase Meter",
+            name="meter_ABC",
+            parent=comp_handle,
+            position=meter_positions["ABC"],
+        )
+        mdl.set_property_value(mdl.prop(meter_abc, "R"), "snubber_val")
+        # Create ground tag
+        tag_3_ph = mdl.create_tag(
+            "gnd",
+            name="tag_ABC",
+            parent=comp_handle,
+            scope="local",
+            kind="pe",
+            position=(
+                meter_positions["ABC"][0] - 40,
+                meter_positions["ABC"][1] + 200,
+            ),
+        )
+
+        # Create connections
+        # A
+        port_a1 = mdl.get_item("A1", parent=comp_handle, item_type="port")
+        term_a_plus = mdl.term(meter_abc, "A+")
+        mdl.create_connection(term_a_plus, port_a1)
+        port_a2 = mdl.get_item("A2", parent=comp_handle, item_type="port")
+        term_a_minus = mdl.term(meter_abc, "A-")
+        mdl.create_connection(term_a_minus, port_a2)
+        # B
+        port_b1 = mdl.get_item("B1", parent=comp_handle, item_type="port")
+        term_b_plus = mdl.term(meter_abc, "B+")
+        mdl.create_connection(term_b_plus, port_b1)
+        port_b2 = mdl.get_item("B2", parent=comp_handle, item_type="port")
+        term_b_minus = mdl.term(meter_abc, "B-")
+        mdl.create_connection(term_b_minus, port_b2)
+        # C
+        port_c1 = mdl.get_item("C1", parent=comp_handle, item_type="port")
+        term_c_plus = mdl.term(meter_abc, "C+")
+        mdl.create_connection(term_c_plus, port_c1)
+        port_c2 = mdl.get_item("C2", parent=comp_handle, item_type="port")
+        term_c_minus = mdl.term(meter_abc, "C-")
+        mdl.create_connection(term_c_minus, port_c2)
+        # Tag
+        port_gnd_meter = mdl.term(meter_abc, "GND")
+        mdl.create_connection(port_gnd_meter, tag_3_ph)
+
+    # Set inner measurement checkboxes (currently only for 3-phase)
+    prop_mapping = {
+        "v_phase_inst_meas": ["VAn", "VBn", "VCn"],
+        "v_line_inst_meas": ["VAB", "VBC", "VCA"],
+        "i_inst_meas": ["IA", "IB", "IC"],
+        "v_phase_rms_meas": ["VLn_rms"],
+        "v_line_rms_meas": ["VLL_rms"],
+        "i_rms_meas": ["I_rms"],
+        "freq_meas": ["freq"],
+        "power_meas": ["P_meas"],
+    }
+    # Set RMS Power based mode to get phase measurements (before set the "power_meas" prop)
+    mdl.set_property_value(mdl.prop(meter_abc, "P_method"), "RMS based")
+    for prop_name, inner_prop_name_list in prop_mapping.items():
+        prop_bool = new_prop_values.get(prop_name) in ("True", True)
+        for inner_prop_name in inner_prop_name_list:
+            prop = mdl.prop(meter_abc, inner_prop_name)
+            mdl.set_property_value(prop, prop_bool)
+    # Set execution rate
+    ts_prop = mdl.prop(meter_abc, "Ts")
+    mdl.set_property_value(ts_prop, "execution_rate")
+
+    # Create output port if necessary
+    if create_out_ports:
+        # Calculate terminal position
+        image_size = 32 * num_phases
+
+        out_port = mdl.get_item(
+            f"out_ABC",
+            parent=comp_handle,
+            item_type="port",
+        )
+        if not out_port:
+            out_port = mdl.create_port(
+                name=f"out_ABC",
+                parent=comp_handle,
+                kind="sp",
+                direction="out",
+                position=(
+                    meter_positions["ABC"][0] + 40,
+                    meter_positions["ABC"][1] - 200,
+                ),
+                terminal_position=(0, -image_size / 2),
+            )
+
+            # Set inner property
+            en_out_prop = mdl.prop(meter_abc, "enable_out")
+            mdl.set_property_value(en_out_prop, True)
+
+            # Connect
+            port_signal_meter = mdl.term(meter_abc, "Out")
+            mdl.create_connection(port_signal_meter, out_port)
+    else:
+        # Set inner property
+        en_out_prop = mdl.prop(meter_abc, "enable_out")
+        mdl.set_property_value(en_out_prop, False)
+
+
+def _configure_neutral_port(mdl, comp_handle, new_ports, num_phases):
+    # Neutral Port (Future)
+    if new_ports["N"]:
+        ground_handle = mdl.get_item("gnd", parent=comp_handle)
+        gnd_tag_handle = mdl.get_item("gnd_tag", parent=comp_handle, item_type="tag")
+        # Calculate terminal position
+        image_size = 32 * num_phases
+        term_pos = 0, image_size / 2
+        if ground_handle:
+            ground_position = mdl.get_position(ground_handle)
+            mdl.delete_item(ground_handle)
+
+            ground_handle = mdl.create_port(name="N",
+                                            parent=comp_handle,
+                                            position=ground_position,
+                                            rotation="left",
+                                            terminal_position=term_pos)
+            mdl.create_connection(gnd_tag_handle, ground_handle)
+        else:
+            # Update position
+            ground_handle = mdl.get_item("N", parent=comp_handle, item_type="port")
+            mdl.set_port_properties(ground_handle, terminal_position=term_pos)
+    else:
+        ground_handle = mdl.get_item("N", parent=comp_handle, item_type="port")
+        gnd_tag_handle = mdl.get_item("gnd_tag", parent=comp_handle, item_type="tag")
+        if ground_handle:
+            ground_position = mdl.get_position(ground_handle)
+            mdl.delete_item(ground_handle)
+            ground_handle = mdl.create_component("core/Ground",
+                                                 name="gnd",
+                                                 parent=comp_handle,
+                                                 position=ground_position
+                                                 )
+            mdl.create_connection(gnd_tag_handle, mdl.term(ground_handle, "node"))
+
+
 def topology_dynamics(mdl, mask_handle):
     comp_handle = mdl.get_parent(mask_handle)
 
@@ -32,6 +195,13 @@ def topology_dynamics(mdl, mask_handle):
 
     # When loading a model
     if not new_prop_values:
+        # NOTE: this falls back to raw property values instead of display values
+        # (as built above via get_property_disp_value). The boolean checks below use
+        # `in ("True", True)` so they tolerate either format, but old_state is later
+        # set to this raw dict (line ~418), which may never equality-match a future
+        # disp-value dict at the guard above (line ~30) even when nothing changed,
+        # causing a redundant rebuild on the next call. Flagging for follow-up rather
+        # than changing behavior, since no test harness is available to confirm impact.
         new_prop_values = mdl.get_property_values(comp_handle)
 
     #
@@ -144,129 +314,8 @@ def topology_dynamics(mdl, mask_handle):
     # Three-phase case
     #
     if num_phases == 3:
-        # Delete single phase meters, signal ports and tags
-        for phase in "ABC":
-            meter = mdl.get_item(f"meter_{phase}", parent=comp_handle)
-            if meter:
-                mdl.delete_item(meter)
-
-            out_port = mdl.get_item(
-                f"out_{phase}",
-                parent=comp_handle,
-                item_type="port",
-            )
-            if out_port:
-                mdl.delete_item(out_port)
-
-            tag = mdl.get_item(f"tag_{phase}", parent=comp_handle)
-            if tag:
-                mdl.delete_item(tag)
-
-        # Create measurement component
-        meter_abc = mdl.get_item(f"meter_ABC", parent=comp_handle)
-        if not meter_abc:
-            meter_abc = mdl.create_component(
-                "core/Three-phase Meter",
-                name="meter_ABC",
-                parent=comp_handle,
-                position=meter_positions["ABC"],
-            )
-            mdl.set_property_value(mdl.prop(meter_abc, "R"), "snubber_val")
-            # Create ground tag
-            tag_3_ph = mdl.create_tag(
-                "gnd",
-                name="tag_ABC",
-                parent=comp_handle,
-                scope="local",
-                kind="pe",
-                position=(
-                    meter_positions["ABC"][0] - 40,
-                    meter_positions["ABC"][1] + 200,
-                ),
-            )
-
-            # Create connections
-            # A
-            port_a1 = mdl.get_item("A1", parent=comp_handle, item_type="port")
-            term_a_plus = mdl.term(meter_abc, "A+")
-            mdl.create_connection(term_a_plus, port_a1)
-            port_a2 = mdl.get_item("A2", parent=comp_handle, item_type="port")
-            term_a_minus = mdl.term(meter_abc, "A-")
-            mdl.create_connection(term_a_minus, port_a2)
-            # B
-            port_b1 = mdl.get_item("B1", parent=comp_handle, item_type="port")
-            term_b_plus = mdl.term(meter_abc, "B+")
-            mdl.create_connection(term_b_plus, port_b1)
-            port_b2 = mdl.get_item("B2", parent=comp_handle, item_type="port")
-            term_b_minus = mdl.term(meter_abc, "B-")
-            mdl.create_connection(term_b_minus, port_b2)
-            # C
-            port_c1 = mdl.get_item("C1", parent=comp_handle, item_type="port")
-            term_c_plus = mdl.term(meter_abc, "C+")
-            mdl.create_connection(term_c_plus, port_c1)
-            port_c2 = mdl.get_item("C2", parent=comp_handle, item_type="port")
-            term_c_minus = mdl.term(meter_abc, "C-")
-            mdl.create_connection(term_c_minus, port_c2)
-            # Tag
-            port_gnd_meter = mdl.term(meter_abc, "GND")
-            mdl.create_connection(port_gnd_meter, tag_3_ph)
-
-        # Set inner measurement checkboxes (currently only for 3-phase)
-        prop_mapping = {
-            "v_phase_inst_meas": ["VAn", "VBn", "VCn"],
-            "v_line_inst_meas": ["VAB", "VBC", "VCA"],
-            "i_inst_meas": ["IA", "IB", "IC"],
-            "v_phase_rms_meas": ["VLn_rms"],
-            "v_line_rms_meas": ["VLL_rms"],
-            "i_rms_meas": ["I_rms"],
-            "freq_meas": ["freq"],
-            "power_meas": ["P_meas"],
-        }
-        # Set RMS Power based mode to get phase measurements (before set the "power_meas" prop)
-        mdl.set_property_value(mdl.prop(meter_abc, "P_method"), "RMS based")
-        for prop_name, inner_prop_name_list in prop_mapping.items():
-            prop_bool = new_prop_values.get(prop_name) in ("True", True)
-            for inner_prop_name in inner_prop_name_list:
-                prop = mdl.prop(meter_abc, inner_prop_name)
-                mdl.set_property_value(prop, prop_bool)
-        # Set execution rate
-        ts_prop = mdl.prop(meter_abc, "Ts")
-        mdl.set_property_value(ts_prop, "execution_rate")
-
-        # Create output port if necessary
-        if create_out_ports:
-            # Calculate terminal position
-            image_size = 32 * num_phases
-
-            out_port = mdl.get_item(
-                f"out_ABC",
-                parent=comp_handle,
-                item_type="port",
-            )
-            if not out_port:
-                out_port = mdl.create_port(
-                    name=f"out_ABC",
-                    parent=comp_handle,
-                    kind="sp",
-                    direction="out",
-                    position=(
-                        meter_positions["ABC"][0] + 40,
-                        meter_positions["ABC"][1] - 200,
-                    ),
-                    terminal_position=(0, -image_size / 2),
-                )
-
-                # Set inner property
-                en_out_prop = mdl.prop(meter_abc, "enable_out")
-                mdl.set_property_value(en_out_prop, True)
-
-                # Connect
-                port_signal_meter = mdl.term(meter_abc, "Out")
-                mdl.create_connection(port_signal_meter, out_port)
-        else:
-            # Set inner property
-            en_out_prop = mdl.prop(meter_abc, "enable_out")
-            mdl.set_property_value(en_out_prop, False)
+        _configure_three_phase_meter(mdl, comp_handle, meter_positions, new_prop_values,
+                                      create_out_ports, num_phases)
 
     #
     # Single or two phase case
@@ -298,7 +347,8 @@ def topology_dynamics(mdl, mask_handle):
                 if (sp_meter_phase not in phases_str) and sp_meter_handle:
                     mdl.delete_item(sp_meter_handle)
                     sp_tag_handle = mdl.get_item(f"tag_{sp_meter_phase}", parent=comp_handle, item_type="tag")
-                    mdl.delete_item(sp_tag_handle) if sp_tag_handle else None
+                    if sp_tag_handle:
+                        mdl.delete_item(sp_tag_handle)
 
             # Create measurement component
             new_meter = mdl.get_item(f"meter_{phase}", parent=comp_handle)
@@ -381,39 +431,7 @@ def topology_dynamics(mdl, mask_handle):
                 en_out_prop = mdl.prop(new_meter, "enable_out")
                 mdl.set_property_value(en_out_prop, False)
 
-    # Neutral Port (Future)
-    if new_ports["N"]:
-        ground_handle = mdl.get_item("gnd", parent=comp_handle)
-        gnd_tag_handle = mdl.get_item("gnd_tag", parent=comp_handle, item_type="tag")
-        # Calculate terminal position
-        image_size = 32 * num_phases
-        term_pos = 0, image_size / 2
-        if ground_handle:
-            ground_position = mdl.get_position(ground_handle)
-            mdl.delete_item(ground_handle)
-
-            ground_handle = mdl.create_port(name="N",
-                                            parent=comp_handle,
-                                            position=ground_position,
-                                            rotation="left",
-                                            terminal_position=term_pos)
-            mdl.create_connection(gnd_tag_handle, ground_handle)
-        else:
-            # Update position
-            ground_handle = mdl.get_item("N", parent=comp_handle, item_type="port")
-            mdl.set_port_properties(ground_handle, terminal_position=term_pos)
-    else:
-        ground_handle = mdl.get_item("N", parent=comp_handle, item_type="port")
-        gnd_tag_handle = mdl.get_item("gnd_tag", parent=comp_handle, item_type="tag")
-        if ground_handle:
-            ground_position = mdl.get_position(ground_handle)
-            mdl.delete_item(ground_handle)
-            ground_handle = mdl.create_component("core/Ground",
-                                                 name="gnd",
-                                                 parent=comp_handle,
-                                                 position=ground_position
-                                                 )
-            mdl.create_connection(gnd_tag_handle, mdl.term(ground_handle, "node"))
+    _configure_neutral_port(mdl, comp_handle, new_ports, num_phases)
 
     old_state[comp_handle] = new_prop_values
 

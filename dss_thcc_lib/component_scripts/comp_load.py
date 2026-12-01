@@ -179,21 +179,13 @@ def mask_dialog_dynamics(mdl, mask_handle, prop_handle, new_value):
             mdl.enable_property(mdl.prop(mask_handle, "del_Ts"))
             mdl.disable_property(mdl.prop(mask_handle, "T_Ts"))
 
-def zip_change_fnc(mdl, mask_handle, new_value):
-    zip_vector_prop = mdl.prop(mask_handle, "zip_vector")
-    zip_vector = mdl.get_property_disp_value(zip_vector_prop)
-
-    zip_vector_q_prop = mdl.prop(mask_handle, "zip_vector_Q")
-    zip_vector_q = mdl.get_property_disp_value(zip_vector_q_prop)
-
-    no_bracket = zip_vector.strip("[]")
-    no_bracket_q = zip_vector_q.strip("[]")
-    zip_list = [float(s) for s in no_bracket.split(',')]
-    zip_list_q = [float(s) for s in no_bracket_q.split(',')]
+def _normalize_zip(zip_list):
+    """
+    Normalizes a ZIP (Z, I, P) 2/3-element vector (or truncates a longer one to its
+    first 3 elements) so its components sum to 1, and rounds the result to 3 decimals.
+    """
     zip_len = len(zip_list)
-    zip_len_q = len(zip_list_q)
     zip_norm = [0, 0, 0]
-    zip_norm_q = [0, 0, 0]
 
     if zip_len == 3:
         zip_total = zip_list[0] + zip_list[1] + zip_list[2]
@@ -212,33 +204,28 @@ def zip_change_fnc(mdl, mask_handle, new_value):
         if not zip_list[0] == 0:
             zip_norm = [1, 0, 0]
 
-    if zip_len_q == 3:
-        zip_total_q = zip_list_q[0] + zip_list_q[1] + zip_list_q[2]
-        if not zip_total_q == 0:
-            zip_norm_q = [value / zip_total_q for value in zip_list_q]
-    elif zip_len_q > 3:
-        zip_total_q = zip_list_q[0] + zip_list_q[1] + zip_list_q[2]
-        if not zip_total_q == 0:
-            zip_norm_q = [value / zip_total_q for value in
-                          [zip_list_q[0], zip_list_q[1], zip_list_q[2]]]
-    elif zip_len_q == 2:
-        zip_total_q = zip_list_q[0] + zip_list_q[1]
-        if not zip_total_q == 0:
-            zip_norm_q = [value / zip_total_q for value in
-                          [zip_list_q[0], zip_list_q[1], 0]]
-    else:
-        if not zip_list_q[0] == 0:
-            zip_norm_q = [1, 0, 0]
-
     idx = 0
     for elem in zip_norm:
         zip_norm[idx] = round(elem, 3)
         idx = idx + 1
 
-    idx_q = 0
-    for elem in zip_norm_q:
-        zip_norm_q[idx_q] = round(elem, 3)
-        idx_q = idx_q + 1
+    return zip_norm
+
+
+def zip_change_fnc(mdl, mask_handle, new_value):
+    zip_vector_prop = mdl.prop(mask_handle, "zip_vector")
+    zip_vector = mdl.get_property_disp_value(zip_vector_prop)
+
+    zip_vector_q_prop = mdl.prop(mask_handle, "zip_vector_Q")
+    zip_vector_q = mdl.get_property_disp_value(zip_vector_q_prop)
+
+    no_bracket = zip_vector.strip("[]")
+    no_bracket_q = zip_vector_q.strip("[]")
+    zip_list = [float(s) for s in no_bracket.split(',')]
+    zip_list_q = [float(s) for s in no_bracket_q.split(',')]
+
+    zip_norm = _normalize_zip(zip_list)
+    zip_norm_q = _normalize_zip(zip_list_q)
 
     zipv_dss = [zip_norm[0], zip_norm[1], zip_norm[2], zip_norm_q[0], zip_norm_q[1],
                 zip_norm_q[2], 0]
@@ -271,7 +258,7 @@ def load_loadshape(mdl, mask_handle):
     try:
         from tse_to_opendss.tse2tpt_base_converter import tse2tpt
         import tse_to_opendss
-    except:
+    except Exception as e:
         # If running from development folder instead of installed package
         dss_module_folder = str(pathlib.Path(__file__).parent.parent.parent.parent)
         if dss_module_folder not in sys.path:
@@ -899,36 +886,6 @@ def connections_dynamics(mdl, mask_handle, created_ports):
                 mdl.delete_item(jun_n)
 
 
-#
-# This function manages the mask properties
-# If tp_connection == "Y - Grounded", the fields for Rneut and Xneut
-# will be available.
-#
-
-# def tp_connection_edited(mdl, mask_handle, new_value):
-#     rneut_prop = mdl.prop(mask_handle, "Rneut")
-#     xneut_prop = mdl.prop(mask_handle, "Xneut")
-#
-#     if new_value == "Y - Grounded":
-#         # Enable user input fields for N to Gnd impedance
-#         mdl.enable_property(mdl.prop(mask_handle, "Rneut"))
-#         mdl.enable_property(mdl.prop(mask_handle, "Xneut"))
-#         # We don't want to modify Rneut and Xneut user values
-#         # on the 'on change' event. We put zeros only when
-#         # the user commuted from "Y" or "Δ" to "Y - Grounded"
-#         if mdl.get_property_disp_value(rneut_prop) == "'inf'":
-#             mdl.set_property_disp_value(rneut_prop, "0.0")
-#         if mdl.get_property_disp_value(xneut_prop) == "'inf'":
-#             mdl.set_property_disp_value(xneut_prop, "0.0")
-#     else:
-#         # Disable user input fields for N to Gnd impedance
-#         # show 'inf' because they are disconnected
-#         mdl.set_property_disp_value(rneut_prop, "'inf'")
-#         mdl.set_property_disp_value(xneut_prop, "'inf'")
-#         mdl.disable_property(mdl.prop(mask_handle, "Rneut"))
-#         mdl.disable_property(mdl.prop(mask_handle, "Xneut"))
-
-
 '''*******************************************************************
 This function manages the GND connection according to the type of the 
 Load connection (Δ or Y). 
@@ -1177,7 +1134,7 @@ def get_all_circuit_loads(mdl, mask_handle, parent_comp=None):
             elif not type_name:  # Component is a subsystem
                 component_list.extend(
                     get_all_circuit_loads(mdl, mdl.get_mask(comp), parent_comp=comp))
-        except:
+        except Exception as e:
             # Some components (such as ports and connections) cannot be used with
             # get_component_type_name
             pass
@@ -1197,6 +1154,27 @@ def restore_all_loads_points(mdl, mask_handle):
             read_loadshape_from_json(mdl, load_mask_handle)
 
 
+def _build_loadshape_dict(current_points, interval, useactual, loadshape_from_file, loadshape_from_file_path,
+                           loadshape_from_file_header, loadshape_from_file_column, mult=None):
+    """
+    Builds the general_objects.json entry for a LoadShape.
+
+    :param mult: explicit "mult" value; when omitted, defaults to str(current_points) (the common case).
+    """
+    return {
+        "npts": str(len(current_points)),
+        "mult": mult if mult is not None else str(current_points),
+        "interval": interval,
+        "interval_unit": "h",
+        "hour": "",
+        "useactual": str(useactual),
+        "csv_file": str(loadshape_from_file),
+        "csv_path": loadshape_from_file_path,
+        "headers": str(loadshape_from_file_header),
+        "column": loadshape_from_file_column
+    }
+
+
 def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
     global got_loadshape_points_list
 
@@ -1205,7 +1183,7 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
     try:
         current_points = ast.literal_eval(
             mdl.get_property_value(mdl.prop(mask_handle, "loadshape")))
-    except:
+    except Exception as e:
         current_points = []
     useactual = mdl.get_property_value(mdl.prop(mask_handle, "useactual"))
     interval = mdl.get_property_value(mdl.prop(mask_handle, "loadshape_int"))
@@ -1262,34 +1240,17 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
                         context=mdl.get_parent(mask_handle))
                 if loadshape_name not in general_objects_dict.get("loadshapes"):
                     with open(general_objects_json, 'w') as f:
-                        new_loadshape_dict = {
-                            "npts": str(len(current_points)),
-                            "mult": "[]",
-                            "interval": interval,
-                            "interval_unit": "h",
-                            "hour": "",
-                            "useactual": str(useactual),
-                            "csv_file": str(loadshape_from_file),
-                            "csv_path": loadshape_from_file_path,
-                            "headers": str(loadshape_from_file_header),
-                            "column": loadshape_from_file_column
-                        }
+                        new_loadshape_dict = _build_loadshape_dict(
+                            current_points, interval, useactual, loadshape_from_file,
+                            loadshape_from_file_path, loadshape_from_file_header,
+                            loadshape_from_file_column, mult="[]")
                         general_objects_dict.get("loadshapes")[
                             loadshape_name] = new_loadshape_dict
                         f.write(json.dumps(general_objects_dict, indent=4))
             elif not loadshape_points:
-                new_loadshape_dict = {
-                    "npts": str(len(current_points)),
-                    "mult": str(current_points),
-                    "interval": interval,
-                    "interval_unit": "h",
-                    "hour": "",
-                    "useactual": str(useactual),
-                    "csv_file": str(loadshape_from_file),
-                    "csv_path": loadshape_from_file_path,
-                    "headers": str(loadshape_from_file_header),
-                    "column": loadshape_from_file_column
-                }
+                new_loadshape_dict = _build_loadshape_dict(
+                    current_points, interval, useactual, loadshape_from_file,
+                    loadshape_from_file_path, loadshape_from_file_header, loadshape_from_file_column)
 
                 general_objects_dict.get("loadshapes")[
                     loadshape_name] = new_loadshape_dict
@@ -1305,18 +1266,9 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
             if not data_folder_path.is_dir():
                 data_folder_path.mkdir(parents=True)
             with open(general_objects_json, 'w') as f:
-                new_loadshape_dict = {
-                    "npts": str(len(current_points)),
-                    "mult": str(current_points),
-                    "interval": interval,
-                    "interval_unit": "h",
-                    "hour": "",
-                    "useactual": str(useactual),
-                    "csv_file": str(loadshape_from_file),
-                    "csv_path": loadshape_from_file_path,
-                    "headers": str(loadshape_from_file_header),
-                    "column": loadshape_from_file_column
-                }
+                new_loadshape_dict = _build_loadshape_dict(
+                    current_points, interval, useactual, loadshape_from_file,
+                    loadshape_from_file_path, loadshape_from_file_header, loadshape_from_file_column)
                 f.write(json.dumps({"loadshapes": {loadshape_name: new_loadshape_dict}},
                                    indent=4))
 
@@ -1598,13 +1550,6 @@ def load_pre_compile_function(mdl, mask_handle, prop_dict):
     mdl.set_property_value(mdl.prop(mask_handle, "Ts_switch"), ts_switch)
 
 
-# def pf_mode_3ph_value_edited(mdl, mask_handle, new_value):
-#     if new_value == "Unit":
-#         mdl.disable_property(mdl.prop(mask_handle, "pf_3ph"))
-#     else:
-#         mdl.enable_property(mdl.prop(mask_handle, "pf_3ph"))
-
-
 def validate_execution_rate(mdl, mask_handle):
     comp_handle = mdl.get_sub_level_handle(mask_handle)
     tfst_mask = mdl.get_property_value(mdl.prop(mask_handle, "Tfast"))
@@ -1616,24 +1561,6 @@ def validate_execution_rate(mdl, mask_handle):
             mdl.set_property_value(mdl.prop(cpl_comp, "Fast_con"), "False")
         else:
             mdl.set_property_value(mdl.prop(cpl_comp, "Fast_con"), "True")
-
-
-# def t_mode_value_edited(mdl, mask_handle, new_value):
-#     if new_value == "Time":
-#         mdl.enable_property(mdl.prop(mask_handle, "T_Ts"))
-#     else:
-#         mdl.disable_property(mdl.prop(mask_handle, "T_Ts"))
-
-
-# def s_ts_mode_value_edited(mdl, mask_handle, new_value):
-#     if new_value == "Manual input":
-#         mdl.disable_property(mdl.prop(mask_handle, "T_Ts_max"))
-#         mdl.disable_property(mdl.prop(mask_handle, "del_Ts"))
-#         mdl.enable_property(mdl.prop(mask_handle, "T_Ts"))
-#     else:
-#         mdl.enable_property(mdl.prop(mask_handle, "T_Ts_max"))
-#         mdl.enable_property(mdl.prop(mask_handle, "del_Ts"))
-#         mdl.disable_property(mdl.prop(mask_handle, "T_Ts"))
 
 
 def topology_dynamics(mdl, mask_handle):

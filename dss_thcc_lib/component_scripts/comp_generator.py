@@ -2,172 +2,165 @@ from typhoon.api.schematic_editor.const import ITEM_CONNECTION, ITEM_PORT, ITEM_
 from typhoon.api.schematic_editor.exception import SchApiException
 
 
+def _components_connections_init_en(mdl, mask_handle, comp_handle, created_ports, new_value):
+    if new_value is True:
+        try:
+            vfd00 = created_ports.get("Vfd0")
+            tm00 = created_ports.get("Tm00")
+            vfd_pre = mdl.get_item("Junction184", parent=comp_handle, item_type="junction")
+            tm_pre = mdl.get_item("Junction178", parent=comp_handle, item_type="junction")
+            mdl.create_connection(vfd_pre, vfd00)
+            mdl.create_connection(tm_pre, tm00)
+
+        except SchApiException:
+            pass
+
+    mdl.refresh_icon(mask_handle)
+
+
+def _components_connections_gen_ts_en(mdl, mask_handle, comp_handle, created_ports, new_value):
+    s_mode = mdl.get_property_disp_value(mdl.prop(mask_handle, "S_Ts_mode"))
+    bus_join = mdl.get_item("Bus Join4", parent=comp_handle)
+
+    if new_value:
+
+        const = mdl.get_item("Constant33", parent=comp_handle, item_type=ITEM_COMPONENT)
+        if const:
+            mdl.delete_item(const)
+        # Create the constant
+        const_102 = mdl.create_component(type_name="core/Constant",
+                                         name="Constant102",
+                                         parent=comp_handle,
+                                         position=(6200, 8536))
+        mdl.set_property_value(mdl.prop(const_102, "value"), "Ts_switch")
+        mdl.set_property_value(mdl.prop(const_102, "execution_rate"), "execution_rate")
+        mdl.set_property_value(mdl.prop(const_102, "signal_type"), "real")
+        # Create Ts_Switch subsystem (used a try/except just to separate the subsystem components)
+        try:
+            ts_subsystem = mdl.create_component(type_name="core/Subsystem",
+                                                name="T_switch",
+                                                parent=comp_handle,
+                                                position=(6320, 8504),
+                                                size=(72, 64))
+            port1 = mdl.get_item("P1", parent=ts_subsystem, item_type=ITEM_PORT)
+            if port1:
+                mdl.delete_item(port1)
+            port2 = mdl.get_item("P2", parent=ts_subsystem, item_type=ITEM_PORT)
+            if port2:
+                mdl.delete_item(port2)
+            port_t = mdl.create_port(name="T",
+                                     parent=ts_subsystem,
+                                     terminal_position=("left", 1),
+                                     kind="sp",
+                                     sp_type="auto",
+                                     position=(7424, 8040),
+                                     direction="in")
+            port_t_out = mdl.create_port(name="T_out",
+                                         parent=ts_subsystem,
+                                         terminal_position=("right", 1),
+                                         kind="sp",
+                                         sp_type="inherit",
+                                         position=(7784, 8056),
+                                         direction="out")
+            port_mode = mdl.create_port(name="mode",
+                                        parent=ts_subsystem,
+                                        terminal_position=("left", 2),
+                                        kind="sp",
+                                        sp_type="inherit",
+                                        position=(7536, 7984),
+                                        direction="in")
+            comp_round = mdl.create_component(type_name="core/Round",
+                                              name="Round1",
+                                              parent=ts_subsystem,
+                                              position=(7536, 8072))
+            comp_limit = mdl.create_component(type_name="core/Limit",
+                                              name="Limit1",
+                                              parent=ts_subsystem,
+                                              position=(7704, 8056))
+            mdl.set_property_value(mdl.prop(comp_limit, "lower_limit"), "T_lim_low")
+            mdl.set_property_value(mdl.prop(comp_limit, "upper_limit"), "T_lim_high")
+            ts_select = mdl.create_component(type_name="core/Signal switch",
+                                             name="Signal switch1",
+                                             parent=ts_subsystem,
+                                             position=(7632, 8056))
+            mdl.set_property_value(mdl.prop(ts_select, "criterion"), "ctrl >= threshold")
+            mdl.set_property_value(mdl.prop(ts_select, "threshold"), "0.5")
+            mdl.create_connection(port_t, mdl.term(ts_select, "in"))
+            mdl.create_connection(port_t, mdl.term(comp_round, "in"))
+            mdl.create_connection(mdl.term(comp_round, "out"), mdl.term(ts_select, "in1"))
+            mdl.create_connection(port_mode, mdl.term(ts_select, "in2"))
+            mdl.create_connection(mdl.term(ts_select, "out"), mdl.term(comp_limit, "in"))
+            mdl.create_connection(mdl.term(comp_limit, "out"), port_t_out)
+
+        except Exception as e:
+            pass
+
+        ts_module = mdl.create_component(type_name="OpenDSS/TS_module",
+                                         parent=comp_handle,
+                                         name="TS_module",
+                                         position=(6440, 8504))
+        # resetting properties avoiding errors from the ts_component modifications
+        mdl.set_property_value(mdl.prop(ts_module, "P_nom"), "kw")
+        mdl.set_property_value(mdl.prop(ts_module, "Q_nom"), "kvar")
+        mdl.set_property_value(mdl.prop(ts_module, "S_vec"), "S_Ts")
+        mdl.set_property_value(mdl.prop(ts_module, "P_mode"), "Manual input")
+        mdl.set_property_value(mdl.prop(ts_module, "T_vec"), "T_Ts_internal")
+        mdl.set_property_value(mdl.prop(ts_module, "Tmax"), "T_Ts_max")
+        mdl.set_property_value(mdl.prop(ts_module, "Tdel"), "del_Ts + Mech_En")
+        mdl.set_property_value(mdl.prop(ts_module, "Texec"), "execution_rate")
+        ext_port = mdl.get_item("T", parent=comp_handle, item_type=ITEM_PORT)
+        mdl.create_connection(ext_port, mdl.term(ts_subsystem, "T"))
+        mdl.create_connection(mdl.term(const_102, "out"), mdl.term(ts_subsystem, "mode"))
+        mdl.create_connection(mdl.term(ts_subsystem, "T_out"), mdl.term(ts_module, "T"))
+        mdl.create_connection(mdl.term(ts_module, "P"), mdl.term(bus_join, "in9"))
+        mdl.create_connection(mdl.term(ts_module, "Q"), mdl.term(bus_join, "in10"))
+    else:
+        const_102 = mdl.get_item("Constant102", parent=comp_handle, item_type=ITEM_COMPONENT)
+        if const_102:
+            mdl.delete_item(const_102)
+        ts_module = mdl.get_item("TS_module", parent=comp_handle, item_type=ITEM_COMPONENT)
+        if ts_module:
+            mdl.delete_item(ts_module)
+        ts_subs = mdl.get_item("T_switch", parent=comp_handle, item_type=ITEM_COMPONENT)
+        if ts_subs:
+            mdl.delete_item(ts_subs)
+
+        const_33 = mdl.get_item("Constant33", parent=comp_handle)
+        if not const_33:
+            const_33 = mdl.create_component(type_name="core/Constant",
+                                            name="Constant33",
+                                            parent=comp_handle,
+                                            position=(6472, 8400))
+            mdl.set_property_value(mdl.prop(const_33, "value"), "0")
+            mdl.set_property_value(mdl.prop(const_33, "execution_rate"), "execution_rate")
+            mdl.create_connection(mdl.term(const_33, "out"), mdl.term(bus_join, "in10"))
+            mdl.create_connection(mdl.term(const_33, "out"), mdl.term(bus_join, "in9"))
+
+
+def _components_connections_s_ts_mode(mdl, mask_handle, comp_handle, created_ports, new_value):
+    gen_en = mdl.get_property_disp_value(mdl.prop(mask_handle, "gen_ts_en"))
+
+    if gen_en:
+        ts_mdl = mdl.get_item("TS_module", parent=comp_handle, item_type=ITEM_COMPONENT)
+        conn_ts_in = mdl.get_item("ConnTs", parent=comp_handle, item_type=ITEM_CONNECTION)
+        if new_value == "Manual input":
+            mdl.set_property_value(mdl.prop(ts_mdl, "P_mode"), "Manual input")
+            t_ext = created_ports.get("T")
+            if not conn_ts_in:
+                mdl.create_connection(mdl.term(ts_mdl, "T"), t_ext, "ConnTs")
+
+
 def components_and_connections(mdl, mask_handle, created_ports, caller_prop_handle=None, init=False):
     comp_handle = mdl.get_sub_level_handle(mask_handle)
 
     new_value = mdl.get_property_value(caller_prop_handle)
 
     if mdl.get_name(caller_prop_handle) == "Init_En":
-        if new_value is True:
-            try:
-                vfd00 = created_ports.get("Vfd0")
-                tm00 = created_ports.get("Tm00")
-                vfd_pre = mdl.get_item("Junction184", parent=comp_handle, item_type="junction")
-                tm_pre = mdl.get_item("Junction178", parent=comp_handle, item_type="junction")
-                mdl.create_connection(vfd_pre, vfd00)
-                mdl.create_connection(tm_pre, tm00)
-
-            except SchApiException:
-                pass
-
-        mdl.refresh_icon(mask_handle)
-
+        _components_connections_init_en(mdl, mask_handle, comp_handle, created_ports, new_value)
     elif mdl.get_name(caller_prop_handle) == "gen_ts_en":
-        s_mode = mdl.get_property_disp_value(mdl.prop(mask_handle, "S_Ts_mode"))
-        bus_join = mdl.get_item("Bus Join4", parent=comp_handle)
-
-        if new_value:
-
-            const = mdl.get_item("Constant33", parent=comp_handle, item_type=ITEM_COMPONENT)
-            if const:
-                mdl.delete_item(const)
-            # Create the constant
-            const_102 = mdl.create_component(type_name="core/Constant",
-                                             name="Constant102",
-                                             parent=comp_handle,
-                                             position=(6200, 8536))
-            mdl.set_property_value(mdl.prop(const_102, "value"), "Ts_switch")
-            mdl.set_property_value(mdl.prop(const_102, "execution_rate"), "execution_rate")
-            mdl.set_property_value(mdl.prop(const_102, "signal_type"), "real")
-            # Create Ts_Switch subsystem (used a try/except just to separate the subsystem components)
-            try:
-                ts_subsystem = mdl.create_component(type_name="core/Subsystem",
-                                                    name="T_switch",
-                                                    parent=comp_handle,
-                                                    position=(6320, 8504),
-                                                    size=(72, 64))
-                port1 = mdl.get_item("P1", parent=ts_subsystem, item_type=ITEM_PORT)
-                if port1:
-                    mdl.delete_item(port1)
-                port2 = mdl.get_item("P2", parent=ts_subsystem, item_type=ITEM_PORT)
-                if port2:
-                    mdl.delete_item(port2)
-                port_t = mdl.create_port(name="T",
-                                         parent=ts_subsystem,
-                                         terminal_position=("left", 1),
-                                         kind="sp",
-                                         sp_type="auto",
-                                         position=(7424, 8040),
-                                         direction="in")
-                port_t_out = mdl.create_port(name="T_out",
-                                             parent=ts_subsystem,
-                                             terminal_position=("right", 1),
-                                             kind="sp",
-                                             sp_type="inherit",
-                                             position=(7784, 8056),
-                                             direction="out")
-                port_mode = mdl.create_port(name="mode",
-                                            parent=ts_subsystem,
-                                            terminal_position=("left", 2),
-                                            kind="sp",
-                                            sp_type="inherit",
-                                            position=(7536, 7984),
-                                            direction="in")
-                comp_round = mdl.create_component(type_name="core/Round",
-                                                  name="Round1",
-                                                  parent=ts_subsystem,
-                                                  position=(7536, 8072))
-                comp_limit = mdl.create_component(type_name="core/Limit",
-                                                  name="Limit1",
-                                                  parent=ts_subsystem,
-                                                  position=(7704, 8056))
-                mdl.set_property_value(mdl.prop(comp_limit, "lower_limit"), "T_lim_low")
-                mdl.set_property_value(mdl.prop(comp_limit, "upper_limit"), "T_lim_high")
-                ts_select = mdl.create_component(type_name="core/Signal switch",
-                                                 name="Signal switch1",
-                                                 parent=ts_subsystem,
-                                                 position=(7632, 8056))
-                mdl.set_property_value(mdl.prop(ts_select, "criterion"), "ctrl >= threshold")
-                mdl.set_property_value(mdl.prop(ts_select, "threshold"), "0.5")
-                mdl.create_connection(port_t, mdl.term(ts_select, "in"))
-                mdl.create_connection(port_t, mdl.term(comp_round, "in"))
-                mdl.create_connection(mdl.term(comp_round, "out"), mdl.term(ts_select, "in1"))
-                mdl.create_connection(port_mode, mdl.term(ts_select, "in2"))
-                mdl.create_connection(mdl.term(ts_select, "out"), mdl.term(comp_limit, "in"))
-                mdl.create_connection(mdl.term(comp_limit, "out"), port_t_out)
-
-            except:
-                pass
-
-            ts_module = mdl.create_component(type_name="OpenDSS/TS_module",
-                                             parent=comp_handle,
-                                             name="TS_module",
-                                             position=(6440, 8504))
-            # resetting properties avoiding errors from the ts_component modifications
-            mdl.set_property_value(mdl.prop(ts_module, "P_nom"), "kw")
-            mdl.set_property_value(mdl.prop(ts_module, "Q_nom"), "kvar")
-            mdl.set_property_value(mdl.prop(ts_module, "S_vec"), "S_Ts")
-            mdl.set_property_value(mdl.prop(ts_module, "P_mode"), "Manual input")
-            mdl.set_property_value(mdl.prop(ts_module, "T_vec"), "T_Ts_internal")
-            mdl.set_property_value(mdl.prop(ts_module, "Tmax"), "T_Ts_max")
-            mdl.set_property_value(mdl.prop(ts_module, "Tdel"), "del_Ts + Mech_En")
-            mdl.set_property_value(mdl.prop(ts_module, "Texec"), "execution_rate")
-            ext_port = mdl.get_item("T", parent=comp_handle, item_type=ITEM_PORT)
-            mdl.create_connection(ext_port, mdl.term(ts_subsystem, "T"))
-            mdl.create_connection(mdl.term(const_102, "out"), mdl.term(ts_subsystem, "mode"))
-            mdl.create_connection(mdl.term(ts_subsystem, "T_out"), mdl.term(ts_module, "T"))
-            mdl.create_connection(mdl.term(ts_module, "P"), mdl.term(bus_join, "in9"))
-            mdl.create_connection(mdl.term(ts_module, "Q"), mdl.term(bus_join, "in10"))
-
-            # s_mode has only Manual input combo (I'll disable it for while)
-            """
-            if s_mode == "Manual input":
-                mdl.set_property_value(mdl.prop(ts_mdl, "P_mode"), "Manual input")
-                t_ext = created_ports.get("T")
-                if not conn_ts_in:
-                    mdl.create_connection(mdl.term(ts_select, "T"), t_ext, "ConnTs")
-
-            conn_tsp_int = mdl.get_item("ConnTsP", parent=comp_handle, item_type=ITEM_CONNECTION)
-            conn_tsq_int = mdl.get_item("ConnTsQ", parent=comp_handle, item_type=ITEM_CONNECTION)
-
-            if not conn_tsp_int:
-                mdl.create_connection(mdl.term(p_inp, "in9"), mdl.term(ts_mdl, "P"), "ConnTsP")
-            if not conn_tsq_int:
-                mdl.create_connection(mdl.term(p_inp, "in10"), mdl.term(ts_mdl, "Q"), "ConnTsQ")
-            """
-        else:
-            const_102 = mdl.get_item("Constant102", parent=comp_handle, item_type=ITEM_COMPONENT)
-            if const_102:
-                mdl.delete_item(const_102)
-            ts_module = mdl.get_item("TS_module", parent=comp_handle, item_type=ITEM_COMPONENT)
-            if ts_module:
-                mdl.delete_item(ts_module)
-            ts_subs = mdl.get_item("T_switch", parent=comp_handle, item_type=ITEM_COMPONENT)
-            if ts_subs:
-                mdl.delete_item(ts_subs)
-
-            const_33 = mdl.get_item("Constant33", parent=comp_handle)
-            if not const_33:
-                const_33 = mdl.create_component(type_name="core/Constant",
-                                                name="Constant33",
-                                                parent=comp_handle,
-                                                position=(6472, 8400))
-                mdl.set_property_value(mdl.prop(const_33, "value"), "0")
-                mdl.set_property_value(mdl.prop(const_33, "execution_rate"), "execution_rate")
-                mdl.create_connection(mdl.term(const_33, "out"), mdl.term(bus_join, "in10"))
-                mdl.create_connection(mdl.term(const_33, "out"), mdl.term(bus_join, "in9"))
-
+        _components_connections_gen_ts_en(mdl, mask_handle, comp_handle, created_ports, new_value)
     elif mdl.get_name(caller_prop_handle) == "S_Ts_mode":
-        gen_en = mdl.get_property_disp_value(mdl.prop(mask_handle, "gen_ts_en"))
-
-        if gen_en:
-            ts_mdl = mdl.get_item("TS_module", parent=comp_handle, item_type=ITEM_COMPONENT)
-            conn_ts_in = mdl.get_item("ConnTs", parent=comp_handle, item_type=ITEM_CONNECTION)
-            if new_value == "Manual input":
-                mdl.set_property_value(mdl.prop(ts_mdl, "P_mode"), "Manual input")
-                t_ext = created_ports.get("T")
-                if not conn_ts_in:
-                    mdl.create_connection(mdl.term(ts_mdl, "T"), t_ext, "ConnTs")
+        _components_connections_s_ts_mode(mdl, mask_handle, comp_handle, created_ports, new_value)
 
 
 def toggle_frequency_prop(mdl, mask_handle, init=False):
@@ -439,41 +432,42 @@ def generator_pre_compile_function(mdl, item_handle, prop_dict):
         for column in range(d_b_matrix.shape[1]):
             mdl.set_property_value(mdl.prop(item_handle, f"dB{row + 1}{column + 1}"), d_b_matrix[row, column])
 
-    mdl.set_property_value(mdl.prop(item_handle, "ws"), ws)
-    mdl.set_property_value(mdl.prop(item_handle, "ws_inv"), ws_inv)
-    mdl.set_property_value(mdl.prop(item_handle, "Z_base"), z_base)
-    mdl.set_property_value(mdl.prop(item_handle, "rs"), rs)
-    mdl.set_property_value(mdl.prop(item_handle, "Lmd"), lmd)
-    mdl.set_property_value(mdl.prop(item_handle, "Lmq"), lmq)
-    mdl.set_property_value(mdl.prop(item_handle, "Lmzd"), lmzd)
-    mdl.set_property_value(mdl.prop(item_handle, "Lmzq"), lmzq)
-    mdl.set_property_value(mdl.prop(item_handle, "Lls"), lls)
-    mdl.set_property_value(mdl.prop(item_handle, "Llfd"), llfd)
-    mdl.set_property_value(mdl.prop(item_handle, "Llkd"), llkd)
-    mdl.set_property_value(mdl.prop(item_handle, "Llkq"), llkq)
-    mdl.set_property_value(mdl.prop(item_handle, "Llkq2"), llkq2)
-    mdl.set_property_value(mdl.prop(item_handle, "rfd"), rfd)
-    mdl.set_property_value(mdl.prop(item_handle, "rkd"), rkd)
-    mdl.set_property_value(mdl.prop(item_handle, "rkq"), rkq)
-    mdl.set_property_value(mdl.prop(item_handle, "rkq2"), rkq2)
-    mdl.set_property_value(mdl.prop(item_handle, "J"), moment_of_inertia)
-    mdl.set_property_value(mdl.prop(item_handle, "kw"), kw)
-    mdl.set_property_value(mdl.prop(item_handle, "w_base"), w_base)
-    mdl.set_property_value(mdl.prop(item_handle, "T_base"), trq_base)
-    mdl.set_property_value(mdl.prop(item_handle, "phases"), phases)
-    mdl.set_property_value(mdl.prop(item_handle, "PP"), pp)
-    mdl.set_property_value(mdl.prop(item_handle, "model"), model)
-    mdl.set_property_value(mdl.prop(item_handle, "kvar"), kvar)
-
-    mdl.set_property_value(mdl.prop(item_handle, "Init_switch"), init_switch)
-
-    mdl.set_property_value(mdl.prop(item_handle, "gen_ts_en_bit"), gen_ts_en_bit)
-    mdl.set_property_value(mdl.prop(item_handle, "S_Ts"), s_ts)
-    mdl.set_property_value(mdl.prop(item_handle, "dssT"), dss_t)
-    mdl.set_property_value(mdl.prop(item_handle, "dssnpts"), dssnpts)
-
-    mdl.set_property_value(mdl.prop(item_handle, "T_lim_low"), t_lim_low)
-    mdl.set_property_value(mdl.prop(item_handle, "T_lim_high"), t_lim_high)
-    mdl.set_property_value(mdl.prop(item_handle, "Ts_switch"), ts_switch)
-    mdl.set_property_value(mdl.prop(item_handle, "Slen"), s_len)
-    mdl.set_property_value(mdl.prop(item_handle, "T_Ts_internal"), t_ts_internal)
+    scalar_properties = [
+        ("ws", ws),
+        ("ws_inv", ws_inv),
+        ("Z_base", z_base),
+        ("rs", rs),
+        ("Lmd", lmd),
+        ("Lmq", lmq),
+        ("Lmzd", lmzd),
+        ("Lmzq", lmzq),
+        ("Lls", lls),
+        ("Llfd", llfd),
+        ("Llkd", llkd),
+        ("Llkq", llkq),
+        ("Llkq2", llkq2),
+        ("rfd", rfd),
+        ("rkd", rkd),
+        ("rkq", rkq),
+        ("rkq2", rkq2),
+        ("J", moment_of_inertia),
+        ("kw", kw),
+        ("w_base", w_base),
+        ("T_base", trq_base),
+        ("phases", phases),
+        ("PP", pp),
+        ("model", model),
+        ("kvar", kvar),
+        ("Init_switch", init_switch),
+        ("gen_ts_en_bit", gen_ts_en_bit),
+        ("S_Ts", s_ts),
+        ("dssT", dss_t),
+        ("dssnpts", dssnpts),
+        ("T_lim_low", t_lim_low),
+        ("T_lim_high", t_lim_high),
+        ("Ts_switch", ts_switch),
+        ("Slen", s_len),
+        ("T_Ts_internal", t_ts_internal),
+    ]
+    for prop_name, value in scalar_properties:
+        mdl.set_property_value(mdl.prop(item_handle, prop_name), value)

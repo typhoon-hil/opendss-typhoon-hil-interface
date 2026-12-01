@@ -95,6 +95,13 @@ def update_subsystem_components(mdl, mask_handle, created_ports):
     vreg_connection(mdl, mask_handle)
 
 
+def set_tags_values(mdl, comp_handle, tag_names, values):
+    for idx, tag in enumerate(tag_names):
+        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
+        if this_tag:
+            mdl.set_tag_properties(this_tag, value=values[idx], scope='local')
+
+
 def vreg_connection(mdl, mask_handle):
     comp_handle = mdl.get_parent(mask_handle)
     vreg_handle = mdl.get_item("Vreg", parent=comp_handle)
@@ -110,22 +117,10 @@ def vreg_connection(mdl, mask_handle):
 
     place_voltage_regulator(mdl, mask_handle, False)
 
-    for idx, tag in enumerate(left_reg_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value="not_used", scope='local')
-    for idx, tag in enumerate(right_reg_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value="not_used", scope='local')
-    for idx, tag in enumerate(trafo_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
-    for idx, tag in enumerate(port_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
+    set_tags_values(mdl, comp_handle, left_reg_tag_names, ["not_used"] * len(left_reg_tag_names))
+    set_tags_values(mdl, comp_handle, right_reg_tag_names, ["not_used"] * len(right_reg_tag_names))
+    set_tags_values(mdl, comp_handle, trafo_tag_names, trafo_labels)
+    set_tags_values(mdl, comp_handle, port_tag_names, trafo_labels)
 
     regcontrol_on = mdl.get_property_value(mdl.prop(mask_handle, "regcontrol_on"))
 
@@ -140,22 +135,10 @@ def vreg_connection(mdl, mask_handle):
         trafo_labels = [f"TA_{n_ctrl}", f"TB_{n_ctrl}"]
         port_labels = [f"Reg_A2", f"Reg_B2"]
 
-        for idx, tag in enumerate(left_reg_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
-        for idx, tag in enumerate(right_reg_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=port_labels[idx], scope='local')
-        for idx, tag in enumerate(trafo_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
-        for idx, tag in enumerate(port_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=port_labels[idx], scope='local')
+        set_tags_values(mdl, comp_handle, left_reg_tag_names, trafo_labels)
+        set_tags_values(mdl, comp_handle, right_reg_tag_names, port_labels)
+        set_tags_values(mdl, comp_handle, trafo_tag_names, trafo_labels)
+        set_tags_values(mdl, comp_handle, port_tag_names, port_labels)
 
 
 def update_regctrl_combo(mdl, mask_handle):
@@ -181,11 +164,101 @@ def validate_properties(mdl, mask_handle):
             mdl.info(f'{base_str} {prop_name} property: {len(prop_value)} ({num_windings} expected)')
 
 
+def _convert_kva(mdl, trafo_inner, prop_value):
+    sn_prop = mdl.prop(trafo_inner, "Sn")
+    converted_value = prop_value[0] * 1000
+    mdl.set_property_value(sn_prop, converted_value)
+
+
+def _convert_basefreq(mdl, trafo_inner, prop_value):
+    f_prop = mdl.prop(trafo_inner, "f")
+    prop_value = prop_value[0]
+    converted_value = prop_value
+    mdl.set_property_value(f_prop, converted_value)
+
+
+def _convert_kv(mdl, trafo_inner, prop_value):
+    n_prim_prop = mdl.prop(trafo_inner, "n_prim")
+    n_sec_prop = mdl.prop(trafo_inner, "n_sec")
+    mdl.set_property_value(n_prim_prop, 1000 * prop_value[0])
+    mdl.set_property_value(n_sec_prop, [1000 * v for v in prop_value[1:]])
+
+
+def _convert_percent_rs(mdl, comp_handle, trafo_inner, prop_value, num_windings):
+    r_prim_prop = mdl.prop(trafo_inner, "R_prim")
+    r_sec_prop = mdl.prop(trafo_inner, "R_sec")
+    kvs_prop = mdl.prop(comp_handle, "KVs")
+    kvas_prop = mdl.prop(comp_handle, "KVAs")
+    kvs = mdl.get_property_value(kvs_prop)
+    kvas = mdl.get_property_value(kvas_prop)
+    base_r = kvs[0] * kvs[0] / kvas[0] * 1000
+    resistances_si = []
+    for num in range(1, num_windings + 1):
+        a = kvs[0] / kvs[num - 1]
+        converted_value = (base_r / 100 * prop_value[num - 1]) / a ** 2
+        resistances_si.append(converted_value)
+    mdl.set_property_value(r_prim_prop, resistances_si[0])
+    mdl.set_property_value(r_sec_prop, resistances_si[1:])
+
+
+def _convert_magnetization(mdl, mask_handle, comp_handle, trafo_inner, prop_name, prop_value):
+    prop_value = prop_value[0]
+    kvs_prop = mdl.prop(comp_handle, "KVs")
+    kvas_prop = mdl.prop(comp_handle, "KVAs")
+    kvs = mdl.get_property_value(kvs_prop)
+    kvas = mdl.get_property_value(kvas_prop)
+    base_v = kvs[0] * 1000
+    base_p = kvas[0] * 1000
+    rm_prop = mdl.prop(trafo_inner, "Rm")
+    lm_prop = mdl.prop(trafo_inner, "Lm")
+    if prop_name == "percentNoloadloss":
+        try:
+            converted_value = ((base_v * base_v) / base_p) / (prop_value / 100)
+        except ZeroDivisionError:
+            converted_value = "inf"
+        mdl.set_property_value(rm_prop, converted_value)
+    elif prop_name == "percentimag":
+        basefreq = mdl.get_property_value(mdl.prop(mask_handle, "baseFreq"))
+        if not prop_value <= 0:
+            converted_value = ((base_v * base_v) / base_p) / (prop_value / 100) / (
+                    2 * np.pi * basefreq)
+        else:
+            converted_value = "inf"
+        mdl.set_property_value(lm_prop, converted_value)
+
+
+def _convert_xarray(mdl, mask_handle, comp_handle, trafo_inner, prop_value, num_windings):
+    kvs_prop = mdl.prop(comp_handle, "KVs")
+    kvas_prop = mdl.prop(comp_handle, "KVAs")
+    kvs = mdl.get_property_value(kvs_prop)
+    kvas = mdl.get_property_value(kvas_prop)
+    basefreq = mdl.get_property_value(mdl.prop(mask_handle, "baseFreq"))
+    reactances_pct = prop_value
+    l_prim_prop = mdl.prop(trafo_inner, "L_prim")
+    l_sec_prop = mdl.prop(trafo_inner, "L_sec")
+    xsc_array = []
+    inductances_si = []
+
+    for num in range(1, num_windings + 1):
+        base_prim = kvs[0] * kvs[0] / kvas[0] * 1000
+
+        a = kvs[0] / kvs[num - 1]
+        ind = reactances_pct[num - 1] * base_prim / 100 / 2 / np.pi / basefreq / a ** 2
+        inductances_si.append(ind)
+
+    xsc_idxs = list(combinations(range(num_windings), 2))
+    for idx in xsc_idxs:
+        xsc_array.append(reactances_pct[idx[0]] + reactances_pct[idx[1]])
+
+    mdl.set_property_value(mdl.prop(comp_handle, "XscArray"), str(xsc_array))
+    mdl.set_property_value(l_prim_prop, inductances_si[0])
+    mdl.set_property_value(l_sec_prop, inductances_si[1:])
+
+
 def convert_all_properties(mdl, mask_handle, prop_names=None):
     comp_handle = mdl.get_parent(mask_handle)
     num_windings = int(mdl.get_property_value(mdl.prop(mask_handle, "num_windings")))
     trafo_inner = mdl.get_item("T1", parent=comp_handle)
-    regcontrol_on = mdl.get_property_value(mdl.prop(mask_handle, "regcontrol_on"))
 
     if not prop_names:
         prop_names = ["KVs", "KVAs", "baseFreq", "percentRs", "percentNoloadloss", "percentimag", "XArray"]
@@ -200,89 +273,22 @@ def convert_all_properties(mdl, mask_handle, prop_names=None):
 
             # Power
             if prop_name == "KVAs":
-                sn_prop = mdl.prop(trafo_inner, "Sn")
-                converted_value = prop_value[0] * 1000
-                mdl.set_property_value(sn_prop, converted_value)
+                _convert_kva(mdl, trafo_inner, prop_value)
             # Frequency
             elif prop_name == "baseFreq":
-                f_prop = mdl.prop(trafo_inner, "f")
-                prop_value = prop_value[0]
-                converted_value = prop_value
-                mdl.set_property_value(f_prop, converted_value)
+                _convert_basefreq(mdl, trafo_inner, prop_value)
             # Nominal voltages
             elif prop_name == "KVs":
-                n_prim_prop = mdl.prop(trafo_inner, "n_prim")
-                n_sec_prop = mdl.prop(trafo_inner, "n_sec")
-                mdl.set_property_value(n_prim_prop, 1000 * prop_value[0])
-                mdl.set_property_value(n_sec_prop, [1000 * v for v in prop_value[1:]])
+                _convert_kv(mdl, trafo_inner, prop_value)
             # Resistances
             elif prop_name == "percentRs":
-                r_prim_prop = mdl.prop(trafo_inner, "R_prim")
-                r_sec_prop = mdl.prop(trafo_inner, "R_sec")
-                kvs_prop = mdl.prop(comp_handle, "KVs")
-                kvas_prop = mdl.prop(comp_handle, "KVAs")
-                kvs = mdl.get_property_value(kvs_prop)
-                kvas = mdl.get_property_value(kvas_prop)
-                base_r = kvs[0] * kvs[0] / kvas[0] * 1000
-                resistances_si = []
-                for num in range(1, num_windings + 1):
-                    a = kvs[0] / kvs[num - 1]
-                    converted_value = (base_r / 100 * prop_value[num - 1]) / a ** 2
-                    resistances_si.append(converted_value)
-                mdl.set_property_value(r_prim_prop, resistances_si[0])
-                mdl.set_property_value(r_sec_prop, resistances_si[1:])
+                _convert_percent_rs(mdl, comp_handle, trafo_inner, prop_value, num_windings)
             # Magnetization
             elif prop_name in ["percentNoloadloss", "percentimag"]:
-                prop_value = prop_value[0]
-                kvs_prop = mdl.prop(comp_handle, "KVs")
-                kvas_prop = mdl.prop(comp_handle, "KVAs")
-                kvs = mdl.get_property_value(kvs_prop)
-                kvas = mdl.get_property_value(kvas_prop)
-                base_v = kvs[0] * 1000
-                base_p = kvas[0] * 1000
-                rm_prop = mdl.prop(trafo_inner, "Rm")
-                lm_prop = mdl.prop(trafo_inner, "Lm")
-                if prop_name == "percentNoloadloss":
-                    try:
-                        converted_value = ((base_v * base_v) / base_p) / (prop_value / 100)
-                    except ZeroDivisionError:
-                        converted_value = "inf"
-                    mdl.set_property_value(rm_prop, converted_value)
-                elif prop_name == "percentimag":
-                    basefreq = mdl.get_property_value(mdl.prop(mask_handle, "baseFreq"))
-                    if not prop_value <= 0:
-                        converted_value = ((base_v * base_v) / base_p) / (prop_value / 100) / (
-                                2 * np.pi * basefreq)
-                    else:
-                        converted_value = "inf"
-                    mdl.set_property_value(lm_prop, converted_value)
+                _convert_magnetization(mdl, mask_handle, comp_handle, trafo_inner, prop_name, prop_value)
             # Inductances
             elif prop_name == "XArray":
-                kvs_prop = mdl.prop(comp_handle, "KVs")
-                kvas_prop = mdl.prop(comp_handle, "KVAs")
-                kvs = mdl.get_property_value(kvs_prop)
-                kvas = mdl.get_property_value(kvas_prop)
-                basefreq = mdl.get_property_value(mdl.prop(mask_handle, "baseFreq"))
-                reactances_pct = prop_value
-                l_prim_prop = mdl.prop(trafo_inner, "L_prim")
-                l_sec_prop = mdl.prop(trafo_inner, "L_sec")
-                xsc_array = []
-                inductances_si = []
-
-                for num in range(1, num_windings + 1):
-                    base_prim = kvs[0] * kvs[0] / kvas[0] * 1000
-
-                    a = kvs[0] / kvs[num - 1]
-                    ind = reactances_pct[num - 1] * base_prim / 100 / 2 / np.pi / basefreq / a ** 2
-                    inductances_si.append(ind)
-
-                xsc_idxs = list(combinations(range(num_windings), 2))
-                for idx in xsc_idxs:
-                    xsc_array.append(reactances_pct[idx[0]] + reactances_pct[idx[1]])
-
-                mdl.set_property_value(mdl.prop(comp_handle, "XscArray"), str(xsc_array))
-                mdl.set_property_value(l_prim_prop, inductances_si[0])
-                mdl.set_property_value(l_sec_prop, inductances_si[1:])
+                _convert_xarray(mdl, mask_handle, comp_handle, trafo_inner, prop_value, num_windings)
         set_autotrafo_properties(mdl, mask_handle)
 
     except IndexError:
@@ -338,6 +344,34 @@ def show_hide_couplings(mdl, mask_handle):
             mdl.hide_property(coup_prop)
 
 
+def _try_calculate_winding_voltage(mdl, winding_voltage_prop, vreg, ptratio):
+
+    try:
+        vreg = float(vreg)
+    except Exception as e:
+        try:
+            vreg = float(mdl.get_ns_var(vreg))
+        except Exception as e:
+            mdl.set_property_disp_value(winding_voltage_prop,
+                                        f"Variable {vreg} is invalid (make sure to compile once)")
+            return
+
+    try:
+        ptratio = float(ptratio)
+    except Exception as e:
+        try:
+            ptratio = float(mdl.get_ns_var(ptratio))
+        except Exception as e:
+            mdl.set_property_disp_value(winding_voltage_prop,
+                                        f"Variable {ptratio} is invalid (make sure to compile once)")
+            return
+
+    mdl.set_property_disp_value(winding_voltage_prop, str(vreg * ptratio))
+    mdl.set_property_value(winding_voltage_prop, str(vreg * ptratio))
+
+    return
+
+
 def calculate_winding_voltage(mdl, mask_handle):
 
     winding_voltage_prop = mdl.prop(mask_handle, "winding_voltage")
@@ -348,34 +382,7 @@ def calculate_winding_voltage(mdl, mask_handle):
     ptratio_prop = mdl.prop(mask_handle, "ptratio")
     ptratio = mdl.get_property_disp_value(ptratio_prop)
 
-    def try_calculation(vreg, ptratio):
-
-        try:
-            vreg = float(vreg)
-        except:
-            try:
-                vreg = float(mdl.get_ns_var(vreg))
-            except:
-                mdl.set_property_disp_value(winding_voltage_prop,
-                                            f"Variable {vreg} is invalid (make sure to compile once)")
-                return
-
-        try:
-            ptratio = float(ptratio)
-        except:
-            try:
-                ptratio = float(mdl.get_ns_var(ptratio))
-            except:
-                mdl.set_property_disp_value(winding_voltage_prop,
-                                            f"Variable {ptratio} is invalid (make sure to compile once)")
-                return
-
-        mdl.set_property_disp_value(winding_voltage_prop, str(vreg * ptratio))
-        mdl.set_property_value(winding_voltage_prop, str(vreg * ptratio))
-
-        return
-
-    try_calculation(vreg, ptratio)
+    _try_calculate_winding_voltage(mdl, winding_voltage_prop, vreg, ptratio)
 
 
 def toggle_regcontrol_props(mdl, mask_handle):
@@ -387,12 +394,12 @@ def toggle_regcontrol_props(mdl, mask_handle):
                   "maxtap", "numtaps", "execution_rate"]
 
     if regcontrol_on:
-        for i in range(len(props_list)):
-            prop = mdl.prop(mask_handle, props_list[i])
+        for prop_name in props_list:
+            prop = mdl.prop(mask_handle, prop_name)
             mdl.enable_property(prop)
     else:
-        for i in range(len(props_list)):
-            prop = mdl.prop(mask_handle, props_list[i])
+        for prop_name in props_list:
+            prop = mdl.prop(mask_handle, prop_name)
             mdl.disable_property(prop)
 
 

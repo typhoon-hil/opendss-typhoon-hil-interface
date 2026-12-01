@@ -9,11 +9,6 @@ def update_source_values(mdl, mask_handle):
     Vb = mdl.get_item("Vb", parent=comp_handle)
     Vc = mdl.get_item("Vc", parent=comp_handle)
 
-    # Property handles
-    frequency_prop = mdl.prop(comp_handle, "Frequency")
-    angle_prop = mdl.prop(comp_handle, "Angle")
-    amps_prop = mdl.prop(comp_handle, "amps")
-
     for idx, letter in enumerate(["a", "b", "c"]):
 
         # Source handles
@@ -28,14 +23,28 @@ def update_source_values(mdl, mask_handle):
         mdl.set_property_value(ph_prop, f"Angle - {120 * idx}")
 
 
-def toggle_frequency_prop(mdl, mask_handle, init=False):
+def _frequency_props(mdl, mask_handle):
     frequency_prop = mdl.prop(mask_handle, "baseFreq")
     global_frequency_prop = mdl.prop(mask_handle, "global_basefreq")
+    return frequency_prop, global_frequency_prop
+
+
+def _simdss_basefreq(mdl):
+    """Return the SimDSS global base frequency value, or None if no SimDSS
+    component defines it."""
+    if "simdss_basefreq" in mdl.get_ns_vars():
+        return mdl.get_ns_var("simdss_basefreq")
+    return None
+
+
+def toggle_frequency_prop(mdl, mask_handle, init=False):
+    frequency_prop, global_frequency_prop = _frequency_props(mdl, mask_handle)
     use_global = mdl.get_property_disp_value(global_frequency_prop)
 
     if use_global:
-        if "simdss_basefreq" in mdl.get_ns_vars():
-            mdl.set_property_value(frequency_prop, mdl.get_ns_var("simdss_basefreq"))
+        basefreq = _simdss_basefreq(mdl)
+        if basefreq is not None:
+            mdl.set_property_value(frequency_prop, basefreq)
             mdl.hide_property(frequency_prop)
         else:
             mdl.set_property_disp_value(global_frequency_prop, False)
@@ -46,16 +55,16 @@ def toggle_frequency_prop(mdl, mask_handle, init=False):
 
 def update_frequency_property(mdl, mask_handle, init=False):
 
-    frequency_prop = mdl.prop(mask_handle, "baseFreq")
-    global_frequency_prop = mdl.prop(mask_handle, "global_basefreq")
+    frequency_prop, global_frequency_prop = _frequency_props(mdl, mask_handle)
     use_global = mdl.get_property_value(global_frequency_prop)
 
     if init:
         mdl.hide_property(frequency_prop)
     else:
         if use_global:
-            if "simdss_basefreq" in mdl.get_ns_vars():
-                mdl.set_property_value(frequency_prop, mdl.get_ns_var("simdss_basefreq"))
+            basefreq = _simdss_basefreq(mdl)
+            if basefreq is not None:
+                mdl.set_property_value(frequency_prop, basefreq)
             else:
                 mdl.set_property_value(global_frequency_prop, False)
         toggle_frequency_prop(mdl, mask_handle, init)

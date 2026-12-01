@@ -63,18 +63,17 @@ def update_connections(mdl, container_handle, ports):
         if len(mdl.find_connections(mdl.term(vc, 'n_node'), jun)) == 0:
             mdl.create_connection(mdl.term(vc, 'n_node'), jun)
 
-        if tp_connection == "Y - Grounded":
-            gnd = mdl.get_item("gnd1", parent=comp_handle)
-            if not gnd:
-                gnd = mdl.create_component(
-                    "core/Ground",
-                    name="gnd1",
-                    parent=comp_handle,
-                    position=(x0 - 300, y0 - 0),
-                    rotation="right"
-                )
-            if len(mdl.find_connections(mdl.term(gnd, "node"), jun)) == 0:
-                mdl.create_connection(mdl.term(gnd, "node"), jun)
+        gnd = mdl.get_item("gnd1", parent=comp_handle)
+        if not gnd:
+            gnd = mdl.create_component(
+                "core/Ground",
+                name="gnd1",
+                parent=comp_handle,
+                position=(x0 - 300, y0 - 0),
+                rotation="right"
+            )
+        if len(mdl.find_connections(mdl.term(gnd, "node"), jun)) == 0:
+            mdl.create_connection(mdl.term(gnd, "node"), jun)
 
     else:
         # Ground handle
@@ -215,7 +214,10 @@ def mask_dialog_dynamics(mdl, container_handle, caller_prop_handle=None, init=Fa
 
 
 def define_icon(mdl, container_handle):
-    tp_connection = mdl.get_property_value(mdl.prop(container_handle, "tp_connection"))
+    def get_val(name):
+        return mdl.get_property_value(mdl.prop(container_handle, name))
+
+    tp_connection = get_val("tp_connection")
     if tp_connection == "Y - Grounded":
         mdl.set_component_icon_image(container_handle, 'images/vsource_y_3ph.svg')
     else:
@@ -235,26 +237,29 @@ def sc_notation(val, num_decimals=2, exponent_pad=2):
 
 
 def get_r_l_matrices(mdl, container_handle):
+    def get_val(name):
+        return mdl.get_property_value(mdl.prop(container_handle, name))
+
     comp_handle = mdl.get_parent(container_handle)
     z_si_names = ["r1", "x1", "r0", "x0"]
     z_si_props = [mdl.prop(container_handle, prop_name) for prop_name in z_si_names]
     z_pu_names = ["r1_pu", "x1_pu", "r0_pu", "x0_pu"]
     z_pu_props = [mdl.prop(container_handle, prop_name) for prop_name in z_pu_names]
-    basekv = mdl.get_property_value(mdl.prop(container_handle, "basekv"))
-    basemva = mdl.get_property_value(mdl.prop(container_handle, "baseMVA"))
+    basekv = get_val("basekv")
+    basemva = get_val("baseMVA")
     z_base = basekv * basekv / basemva
-    basefreq = mdl.get_property_value(mdl.prop(container_handle, "baseFreq"))
+    basefreq = get_val("baseFreq")
 
-    input_method = mdl.get_property_value(mdl.prop(container_handle, "input_method"))
+    input_method = get_val("input_method")
     if input_method == "Z":
         r1, x1, r0, x0 = [mdl.get_property_value(prop) for prop in z_si_props]
     elif input_method == "Zpu":
         r1, x1, r0, x0 = [mdl.get_property_value(prop) * z_base for prop in z_pu_props]
     elif input_method == "MVAsc":
-        mva_sc3 = mdl.get_property_value(mdl.prop(container_handle, "mva_sc3"))
-        mva_sc1 = mdl.get_property_value(mdl.prop(container_handle, "mva_sc1"))
-        x1r1 = mdl.get_property_value(mdl.prop(container_handle, "x1r1"))
-        x0r0 = mdl.get_property_value(mdl.prop(container_handle, "x0r0"))
+        mva_sc3 = get_val("mva_sc3")
+        mva_sc1 = get_val("mva_sc1")
+        x1r1 = get_val("x1r1")
+        x0r0 = get_val("x0r0")
         z1 = basekv * basekv / mva_sc3
         r1 = np.cos(np.arctan(x1r1)) * z1
         x1 = r1 * x1r1
@@ -265,10 +270,10 @@ def get_r_l_matrices(mdl, container_handle):
         r0 = proots.max()
         x0 = r0 * x0r0
     elif input_method == "Isc":
-        i_sc3 = mdl.get_property_value(mdl.prop(container_handle, "i_sc3"))
-        i_sc1 = mdl.get_property_value(mdl.prop(container_handle, "i_sc1"))
-        x1r1 = mdl.get_property_value(mdl.prop(container_handle, "x1r1"))
-        x0r0 = mdl.get_property_value(mdl.prop(container_handle, "x0r0"))
+        i_sc3 = get_val("i_sc3")
+        i_sc1 = get_val("i_sc1")
+        x1r1 = get_val("x1r1")
+        x0r0 = get_val("x0r0")
         z1 = 1e3 * basekv / (np.sqrt(3) * i_sc3)
         r1 = np.cos(np.arctan(x1r1)) * z1
         x1 = r1 * x1r1
@@ -289,8 +294,6 @@ def get_r_l_matrices(mdl, container_handle):
     xm = (x0 - x1) / 3
     lm = xm / (2 * np.pi * basefreq)
 
-    rmatrix = [[rs, rm, rm], [rm, rs, rm], [rm, rm, rs]]
-    lmatrix = [[ls, lm, lm], [lm, ls, lm], [lm, lm, ls]]
     # TODO: Workaround to bypass np.float() issue on THCC 25.2
     # np.set_printoptions(legacy='1.25')  # More intrusive workaround: https://stackoverflow.com/questions/78630047/how-to-stop-numpy-floats-being-displayed-as-np-float64
     rmatrix = f"[[{rs}, {rm}, {rm}], [{rm}, {rs}, {rm}], [{rm}, {rm}, {rs}]]"
@@ -302,11 +305,13 @@ def get_r_l_matrices(mdl, container_handle):
 
 
 def get_source_values(mdl, container_handle):
+    def get_val(name):
+        return mdl.get_property_value(mdl.prop(container_handle, name))
 
-    basekv = mdl.get_property_value(mdl.prop(container_handle, "basekv"))
-    pu = mdl.get_property_value(mdl.prop(container_handle, "pu"))
-    Angle = mdl.get_property_value(mdl.prop(container_handle, "Angle"))
-    Frequency = mdl.get_property_value(mdl.prop(container_handle, "Frequency"))
+    basekv = get_val("basekv")
+    pu = get_val("pu")
+    Angle = get_val("Angle")
+    Frequency = get_val("Frequency")
 
     source_voltage = 1e3 * basekv * pu / np.sqrt(3)
     source_phase = Angle

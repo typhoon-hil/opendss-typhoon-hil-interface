@@ -2,6 +2,22 @@ import numpy as np
 
 x0, y0 = (8192, 8192)
 
+# Backward compatibility mapping from old "tp_connection" values to current ones (define_icon)
+_TP_CONNECTION_COMPAT_MAP = {"Y": "Y - Neutral point accessible",
+                             "Y-grounded": "Y - Grounded",
+                             "Series": "In series",
+                             "Δ": "Δ"}
+
+# Icon filenames per phase count / tp_connection (define_icon)
+_ICON_FILENAMES = {"1": {"In series": "ind_1S",
+                        "Y - Grounded": "ind_1Y_g"},
+                  "2": {"In series": "ind_2S"},
+                  "3": {"In series": "ind_3S",
+                        "Y - Grounded": "ind_3Y_g",
+                        "Y - Neutral point accessible": "ind_3Y_n",
+                        "Δ": "ind_3D"},
+                  }
+
 
 def calculate_l(mdl, mask_handle):
     tp_connection_prop = mdl.prop(mask_handle, "tp_connection")
@@ -9,6 +25,8 @@ def calculate_l(mdl, mask_handle):
     phases_prop = mdl.prop(mask_handle, "phases")
     phases = mdl.get_property_value(phases_prop)
 
+    # Delta connection uses line voltage directly; Y connections use the line-to-neutral
+    # voltage, i.e. line voltage divided by sqrt(3).
     v_correction = 1 if tp_connection == "Δ" else (1/(3**0.5))
     f = mdl.get_property_value(mdl.prop(mask_handle, "baseFreq"))
     kvar = mdl.get_property_value(mdl.prop(mask_handle, "Kvar"))
@@ -84,8 +102,8 @@ def y_delta_connection(mdl, comp_handle, tp_connection, phases):
 
     junc = mdl.create_junction(name="j", parent=comp_handle, position=(x0 - 200, y0))
     if tp_connection == "Δ":
-        delta_conn_1 = mdl.get_item('delta_conn_1', parent=comp_handle, item_type="connection")
-        delta_conn_2 = mdl.get_item('delta_conn_2', parent=comp_handle, item_type="connection")
+        # delta_conn_1/delta_conn_2 already fetched above; nothing in between deletes or
+        # recreates them, so we reuse those handles instead of re-fetching.
         if delta_conn_1:
             mdl.delete_item(delta_conn_1)
         if delta_conn_2:
@@ -387,28 +405,14 @@ def define_icon(mdl, mask_handle):
     #
     # Backward compatibility
     #
-    map_dict = {"Y": "Y - Neutral point accessible",
-                "Y-grounded": "Y - Grounded",
-                "Series": "In series",
-                "Δ": "Δ"}
-
-    if tp_connection in map_dict.keys():
-        tp_connection = map_dict[tp_connection]
+    if tp_connection in _TP_CONNECTION_COMPAT_MAP.keys():
+        tp_connection = _TP_CONNECTION_COMPAT_MAP[tp_connection]
 
     #
     # Set image
     #
-    filenames = {"1": {"In series": "ind_1S",
-                       "Y - Grounded": "ind_1Y_g"},
-                 "2": {"In series": "ind_2S"},
-                 "3": {"In series": "ind_3S",
-                       "Y - Grounded": "ind_3Y_g",
-                       "Y - Neutral point accessible": "ind_3Y_n",
-                       "Δ": "ind_3D"},
-                 }
-
-    if filenames[phases].get(tp_connection):
-        mdl.set_component_icon_image(mask_handle, f'images/{filenames[phases][tp_connection]}.svg')
+    if _ICON_FILENAMES[phases].get(tp_connection):
+        mdl.set_component_icon_image(mask_handle, f'images/{_ICON_FILENAMES[phases][tp_connection]}.svg')
 
     #
     # Set text

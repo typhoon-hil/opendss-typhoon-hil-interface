@@ -2,6 +2,22 @@ import numpy as np
 
 x0, y0 = (8192, 8192)
 
+# Backward compatibility mapping of old tp_connection display values, used by define_icon
+CAPACITOR_ICON_COMPAT_MAP = {"Y": "Y - Neutral point accessible",
+                             "Y-grounded": "Y - Grounded",
+                             "Series": "In series",
+                             "Δ": "Δ"}
+
+# Icon image filename per (phases, tp_connection) combination, used by define_icon
+CAPACITOR_ICON_FILENAMES = {"1": {"In series": "cap_1S",
+                                  "Y - Grounded": "cap_1Y_g"},
+                            "2": {"In series": "cap_2S"},
+                            "3": {"In series": "cap_3S",
+                                  "Y - Grounded": "cap_3Y_g",
+                                  "Y - Neutral point accessible": "cap_3Y_n",
+                                  "Δ": "cap_3D"},
+                            }
+
 def calculate_c(mdl, mask_handle):
     tp_connection_prop = mdl.prop(mask_handle, "tp_connection")
     tp_connection = mdl.get_property_value(tp_connection_prop)
@@ -17,46 +33,34 @@ def calculate_c(mdl, mask_handle):
     mdl.set_property_value(mdl.prop(mask_handle, "C"), cap)
 
 
-def recreate_capacitors(mdl, comp_handle):
-    cap_a = mdl.get_item('Ca', parent=comp_handle)
-    cap_b = mdl.get_item('Cb', parent=comp_handle)
-    cap_c = mdl.get_item('Cc', parent=comp_handle)
-    phases_prop = mdl.prop(comp_handle, "phases")
-    phase_num = mdl.get_property_disp_value(phases_prop)
+def ensure_capacitor(mdl, comp_handle, name, pos):
+    cap = mdl.get_item(name, parent=comp_handle)
+    if not cap:
+        cap = mdl.create_component("Capacitor", parent=comp_handle,
+                                   name=name, position=pos, rotation="down")
+        mdl.set_property_value(mdl.prop(cap, "capacitance"), "C")
+    return cap
 
+
+def remove_capacitor(mdl, comp_handle, name):
+    cap = mdl.get_item(name, parent=comp_handle)
+    if cap:
+        mdl.delete_item(cap)
+
+
+def recreate_capacitors(mdl, comp_handle, phase_num):
     if phase_num == "3":
-        if not cap_a:
-            cap_a = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Ca", position=(8111, 8095), rotation="down")
-            mdl.set_property_value(mdl.prop(cap_a, "capacitance"), "C")
-        if not cap_b:
-            cap_b = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Cb", position=(8111, 8191), rotation="down")
-            mdl.set_property_value(mdl.prop(cap_b, "capacitance"), "C")
-        if not cap_c:
-            cap_c = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Cc", position=(8111, 8287), rotation="down")
-            mdl.set_property_value(mdl.prop(cap_c, "capacitance"), "C")
+        ensure_capacitor(mdl, comp_handle, "Ca", (8111, 8095))
+        ensure_capacitor(mdl, comp_handle, "Cb", (8111, 8191))
+        ensure_capacitor(mdl, comp_handle, "Cc", (8111, 8287))
     elif phase_num == "2":
-        if not cap_a:
-            cap_a = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Ca", position=(8111, 8095), rotation="down")
-            mdl.set_property_value(mdl.prop(cap_a, "capacitance"), "C")
-        if not cap_b:
-            cap_b = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Cb", position=(8111, 8191), rotation="down")
-            mdl.set_property_value(mdl.prop(cap_b, "capacitance"), "C")
-        if cap_c:
-            mdl.delete_item(cap_c)
+        ensure_capacitor(mdl, comp_handle, "Ca", (8111, 8095))
+        ensure_capacitor(mdl, comp_handle, "Cb", (8111, 8191))
+        remove_capacitor(mdl, comp_handle, "Cc")
     elif phase_num == "1":
-        if not cap_a:
-            cap_a = mdl.create_component("Capacitor", parent=comp_handle,
-                                         name="Ca", position=(8111, 8095), rotation="down")
-            mdl.set_property_value(mdl.prop(cap_a, "capacitance"), "C")
-        if cap_b:
-            mdl.delete_item(cap_b)
-        if cap_c:
-            mdl.delete_item(cap_c)
+        ensure_capacitor(mdl, comp_handle, "Ca", (8111, 8095))
+        remove_capacitor(mdl, comp_handle, "Cb")
+        remove_capacitor(mdl, comp_handle, "Cc")
 
 
 def y_delta_connection(mdl, comp_handle, tp_connection, phases):
@@ -83,8 +87,6 @@ def y_delta_connection(mdl, comp_handle, tp_connection, phases):
 
     junc = mdl.create_junction(name="j", parent=comp_handle, position=(x0 - 200, y0))
     if tp_connection == "Δ":
-        delta_conn_1 = mdl.get_item('delta_conn_1', parent=comp_handle, item_type="connection")
-        delta_conn_2 = mdl.get_item('delta_conn_2', parent=comp_handle, item_type="connection")
         if delta_conn_1:
             mdl.delete_item(delta_conn_1)
         if delta_conn_2:
@@ -153,7 +155,7 @@ def redo_connections(mdl, mask_handle):
     if gndc:
         mdl.delete_item(gndc)
 
-    recreate_capacitors(mdl, comp_handle)
+    recreate_capacitors(mdl, comp_handle, phases)
 
     if tp_connection == "In series":
 
@@ -386,28 +388,14 @@ def define_icon(mdl, mask_handle):
     #
     # Backward compatibility
     #
-    map_dict = {"Y": "Y - Neutral point accessible",
-                "Y-grounded": "Y - Grounded",
-                "Series": "In series",
-                "Δ": "Δ"}
-
-    if tp_connection in map_dict.keys():
-        tp_connection = map_dict[tp_connection]
+    if tp_connection in CAPACITOR_ICON_COMPAT_MAP.keys():
+        tp_connection = CAPACITOR_ICON_COMPAT_MAP[tp_connection]
 
     #
     # Set image
     #
-    filenames = {"1": {"In series": "cap_1S",
-                       "Y - Grounded": "cap_1Y_g"},
-                 "2": {"In series": "cap_2S"},
-                 "3": {"In series": "cap_3S",
-                       "Y - Grounded": "cap_3Y_g",
-                       "Y - Neutral point accessible": "cap_3Y_n",
-                       "Δ": "cap_3D"},
-                 }
-
-    if filenames[phases].get(tp_connection):
-        mdl.set_component_icon_image(mask_handle, f'images/{filenames[phases][tp_connection]}.svg')
+    if CAPACITOR_ICON_FILENAMES[phases].get(tp_connection):
+        mdl.set_component_icon_image(mask_handle, f'images/{CAPACITOR_ICON_FILENAMES[phases][tp_connection]}.svg')
 
     #
     # Set text

@@ -9,7 +9,7 @@
 # the inductor or capacitor are replaced by a short-circuit.
 # If a zero value is provided for Rneut, the resistor is replaced by a short-circuit.
 
-M_PI = 3.14159265358979323846       # pi value constant
+import math
 
 
 def build_gnd_z(mdl, mask_handle):
@@ -19,7 +19,7 @@ def build_gnd_z(mdl, mask_handle):
     x = mdl.get_property_value(mdl.prop(mask_handle, "Xneut"))
     r = mdl.get_property_value(mdl.prop(mask_handle, "Rneut"))
     f = mdl.get_property_value(mdl.prop(mask_handle, "f"))
-    omega = f * 2.0 * M_PI  # Convert to float and [Hz] -> [rad/s]
+    omega = f * 2.0 * math.pi  # Convert to float and [Hz] -> [rad/s]
 
     # Components
     port_g = mdl.get_item("G", parent=comp_handle, item_type="port")
