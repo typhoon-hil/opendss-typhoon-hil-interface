@@ -201,7 +201,7 @@ class CoSimulation(QtWidgets.QDialog, Ui_CoSimulation):
         filter = "(*.dss);"
         file_name = QtWidgets.QFileDialog()
         file_name.setFileMode(QtWidgets.QFileDialog.ExistingFile)
-        located_file = file_name.getOpenFileName(self, "Select a file", "C:\Program Files\OpenDSS\Examples",
+        located_file = file_name.getOpenFileName(self, "Select a file", r"C:\Program Files\OpenDSS\Examples",
                                                  filter)
         if located_file[0]:
             self.load_dss_model(located_file[0])
@@ -318,7 +318,7 @@ if __name__ == "__main__":
 
     app = QtWidgets.QApplication(sys.argv)
     selected = ['611']
-    dss_model = "C:\Program Files\OpenDSS\Examples\Microgrid\Master.dss"
+    dss_model = r"C:\Program Files\OpenDSS\Examples\Microgrid\Master.dss"
     f_info = {"global": True, "value": "50"}
 
     #mainwindow = CoSimulation(dss, selected, dss_model)

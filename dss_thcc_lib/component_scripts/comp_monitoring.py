@@ -757,7 +757,7 @@ class AppendDialog(QDialog, Mon_panels):
         filter = "DSS (*.dss)"
         file_name = QtGui.QFileDialog()
         file_name.setFileMode(QFileDialog.ExistingFiles)
-        located_files = file_name.getOpenFileNames(self, "Select DSS files", "C:\Program Files\OpenDSS\Examples",
+        located_files = file_name.getOpenFileNames(self, "Select DSS files", r"C:\Program Files\OpenDSS\Examples",
                                                    filter)
 
         self.write_redirects(located_files[0])
