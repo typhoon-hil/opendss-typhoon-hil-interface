@@ -155,6 +155,11 @@ def test_simulation_hil(load_and_compile_to_hil, summary_data):
 
             with report_step(f"IEEE vs SCADA"):
                 for voltage_key in ref_voltages.keys():
+                    # Each phase against its own reference (this loop used to reuse the
+                    # last phase's hil_voltage/around_voltage from the loop above).
+                    hil_voltage = hil_voltages.get(voltage_key)
+                    around_voltage = around(ref_voltages.get(voltage_key), tol_p=tol_p)
+
                     hil_voltage_df = df_capture["const_0"]
                     hil_voltage_df[:] = hil_voltage
                     hil_voltage_df.name = f"{load_key} - {voltage_key}"
