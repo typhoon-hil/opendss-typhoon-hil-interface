@@ -8,7 +8,8 @@ import importlib
 from import_to_tse.constants import CANVAS_CENTER
 
 import sys
-pyside6_exists = importlib.find_loader("PySide6")
+import importlib.util
+pyside6_exists = importlib.util.find_spec("PySide6") is not None
 if pyside6_exists:
     from PySide6 import QtCore, QtGui, QtWidgets
 else:

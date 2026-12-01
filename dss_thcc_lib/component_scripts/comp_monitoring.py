@@ -1,7 +1,8 @@
 import typhoon.api.hil as hil
 import string, os, sys, pathlib
 import importlib
-pyside6_exists = importlib.find_loader("PySide6")
+import importlib.util
+pyside6_exists = importlib.util.find_spec("PySide6") is not None
 if pyside6_exists:
     from PySide6 import QtGui, QtWidgets, QtCore
     from PySide6.QtWidgets import QDialog, QFileDialog, QWidget, QApplication, QVBoxLayout, QLabel
