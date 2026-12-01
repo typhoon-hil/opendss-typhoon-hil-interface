@@ -1174,7 +1174,7 @@ class ComponentPlacer:
                 rotational_forces = all_rotational_forces[comp]
                 # Torque (saturated)
                 torque = 1 / 2 * sum([force for force in rotational_forces.values()])
-                torque = 1 if torque > 1else -1 if torque < -1 else torque
+                torque = 1 if torque > 1 else -1 if torque < -1 else torque
                 # Angular velocity (saturated)
                 ang_v = right_charge.angular_velocity + torque * t
                 ang_v = 0.05 if ang_v > 0.05 else -0.05 if ang_v < -0.05 else ang_v
