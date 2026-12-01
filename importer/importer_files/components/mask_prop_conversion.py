@@ -469,7 +469,9 @@ def load(obj_name: str) -> dict:
                 mask_properties["pf_mode_3ph"] = "Unit"
             else:
                 sign = lambda v: abs(v) / v
-                mask_properties["pf_mode_3ph"] = {-1: "Lag", 1: "Lead"}[sign(pf)]
+                # OpenDSS convention: positive pf = lagging (inductive, kvar > 0),
+                # negative pf = leading. tse_to_opendss converts back the same way.
+                mask_properties["pf_mode_3ph"] = {1: "Lag", -1: "Lead"}[sign(pf)]
         elif prop == "conn":
             #
             # A floating Y is defined by a negative Rneut and
