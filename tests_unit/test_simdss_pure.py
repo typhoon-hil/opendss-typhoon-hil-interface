@@ -54,12 +54,9 @@ def test_get_all_dss_elements_finds_top_level_components_of_a_type(mdl):
     assert comp_simdss.get_all_dss_elements(mdl, comp_type=["Storage"]) == [top]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Suspected pre-existing bug (present in git HEAD): the recursive call passes "
-    "[mdl.get_mask(comp)] instead of comp_type, so components inside subsystems never match. "
-    "tests/utils.py has a copy of this function that passes comp_type. Remove the xfail "
-    "marker once comp_simdss.get_all_dss_elements is fixed."))
 def test_get_all_dss_elements_finds_components_inside_subsystems(mdl):
+    # Regression: the recursive call used to pass [mdl.get_mask(comp)] instead of
+    # comp_type, so components inside subsystems were never found.
     sub, _ = mdl.new_subsystem("Group")
     nested = mdl.create_component("OpenDSS/Storage", parent=sub, name="ST_NESTED")
 

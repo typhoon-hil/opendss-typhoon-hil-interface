@@ -782,7 +782,7 @@ def get_all_dss_elements(mdl, comp_type, parent_comp=None):
             if type_name and type_name in comp_type and mdl.is_enabled(comp):
                 component_list.append(comp)
             elif not type_name:  # Component is a subsystem
-                component_list.extend(get_all_dss_elements(mdl, [mdl.get_mask(comp)], parent_comp=comp))
+                component_list.extend(get_all_dss_elements(mdl, comp_type, parent_comp=comp))
         except Exception as e:
             # Some components (such as ports and connections) cannot be used with
             # get_component_type_name
