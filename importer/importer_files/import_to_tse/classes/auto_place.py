@@ -678,7 +678,9 @@ class ComponentPlacer:
 
     def grow_tree(self, tree):
 
-        app = QtWidgets.QApplication(sys.argv)
+        # Reuse the running QApplication: Qt allows only one per process, so creating
+        # a second one failed on the second import in the same session.
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
         def count_future_splits(branch):
 
             def sum_branches(b, total_splits, total_levels):
