@@ -72,7 +72,8 @@ def convert_to_dss(tse_file_path):
 
 
 def compile_dss_model(dss_file_path):
-    comp_result = dss.run_command(f'Redirect "{str(dss_file_path)}"')
+    dss.Text.Command(f'Redirect "{str(dss_file_path)}"')
+    comp_result = dss.Text.Result()
     return comp_result
 
 
@@ -249,8 +250,8 @@ def set_grid_voltage(grid_name, pu_val, elem_class="VSource"):
 
     dss.Circuit.SetActiveElement(f"{elem_class.upper()}.{grid_name}")
     dss.Vsources.PU(pu_val)
-    dss.run_command("calcv")
-    dss.run_command("Solve Mode=Snap")
+    dss.Text.Command("calcv")
+    dss.Text.Command("Solve Mode=Snap")
 
 
 def get_all_dss_elements(mdl, comp_type, parent_comp=None):
@@ -315,7 +316,7 @@ def pol2cart(rho, phi):
 
 
 def clear_opendss():
-    dss.run_command('ClearAll')
+    dss.Text.Command('ClearAll')
 
 
 def update_package(path_to_new):

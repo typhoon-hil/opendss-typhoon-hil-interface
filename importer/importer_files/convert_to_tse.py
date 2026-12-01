@@ -288,7 +288,8 @@ def place_components(importer_schematic, mode):
 def convert_to_tse(dss_file_path, output_path, auto_place_mode="charge-spring"):
     print("Compiling OpenDSS model....")
     dss.Basic.AllowEditor(0)
-    comm_result = dss.run_command(f'Compile "{dss_file_path}"')
+    dss.Text.Command(f'Compile "{dss_file_path}"')
+    comm_result = dss.Text.Result()
     if comm_result:
         print(comm_result)
     else:

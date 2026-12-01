@@ -858,7 +858,8 @@ def sim_with_opendss(mdl, mask_handle):
 
     if tse2tpt.convert(json_file_path, tse_to_opendss, sim_parameters):
         # Compile dss model
-        comp_result = dss.utils.run_command(f'Compile "{str(dss_file)}"')
+        dss.Text.Command(f'Compile "{str(dss_file)}"')
+        comp_result = dss.Text.Result()
         mdl.info(f"Converting and solving {str(mdlfile_name)}...")
         stat_prop = mdl.prop(mask_handle, 'sim_status')
         counter_prop = mdl.prop(mask_handle, 'sim_counter')
@@ -891,7 +892,8 @@ def run_command(mdl, comm):
         dss.Text.Command(f'set Datapath = "{output_folder_path}"')
 
     dss.Basic.AllowEditor(1)
-    comm_result = dss.utils.run_command(f"{command}")
+    dss.Text.Command(f"{command}")
+    comm_result = dss.Text.Result()
     if not comm_result:
         mdl.info(f"Ran the following command: {command}.")
     else:

@@ -207,7 +207,8 @@ class CoSimulation(QtWidgets.QDialog, Ui_CoSimulation):
             self.load_dss_model(located_file[0])
 
     def read_model_basefrequency(self):
-        solve_summary = self.dss.utils.run_command(f'Summary')
+        self.dss.Text.Command(f'Summary')
+        solve_summary = self.dss.Text.Result()
         match_frequency = re.search(r'Frequency = (\d+) Hz', solve_summary, re.IGNORECASE)
         f = match_frequency.group(1)
         return f
@@ -216,13 +217,13 @@ class CoSimulation(QtWidgets.QDialog, Ui_CoSimulation):
         import pathlib
 
         self.dss_model = dss_model
-        self.dss.utils.run_command(f'clear')
+        self.dss.Text.Command(f'clear')
         self.available_interface_points = {}
 
         if dss_model:
             try:
                 self.dss.Basic.AllowEditor(0)
-                self.dss.utils.run_command(f'Compile "{dss_model}"')
+                self.dss.Text.Command(f'Compile "{dss_model}"')
                 self.dss.Basic.AllowEditor(1)
                 all_bus_names = self.dss.Circuit.AllBusNames()
                 for bus in all_bus_names:
