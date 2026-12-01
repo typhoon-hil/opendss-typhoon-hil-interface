@@ -457,6 +457,7 @@ model "ieee_13bus" {
             percentNoloadloss = "0.01"
             percentRs = "[0.1, 0.1]"
             ptratio = "20"
+            regcontrol_on = "True"
             vreg = "127.5"
             winding_voltage = "2550.0"
         }
@@ -477,6 +478,7 @@ model "ieee_13bus" {
             percentNoloadloss = "0.01"
             percentRs = "[0.1, 0.1]"
             ptratio = "20"
+            regcontrol_on = "True"
             vreg = "127.5"
             winding_voltage = "2550.0"
         }
@@ -497,6 +499,7 @@ model "ieee_13bus" {
             percentNoloadloss = "0.01"
             percentRs = "[0.1, 0.1]"
             ptratio = "20"
+            regcontrol_on = "True"
             vreg = "127.5"
             winding_voltage = "2550.0"
         }
