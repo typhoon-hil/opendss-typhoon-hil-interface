@@ -323,6 +323,11 @@ class FakeMdl:
 
     @_api
     def get_connected_items(self, handle):
+        # Real API (since t_sw bdfb3d2, Jan 2025): only components and masks are accepted;
+        # ports, terminals and junctions raise. Use find_connections() for those.
+        if not (isinstance(handle, Item) and handle.kind in ("component", "mask")):
+            raise _sch_api_exception()(
+                "API method get_connected_items parameter must be a component or mask item handle.")
         others = []
         for conn in self.find_connections(handle):
             others.append(conn.end if conn.start == handle else conn.start)

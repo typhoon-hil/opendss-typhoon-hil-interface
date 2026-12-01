@@ -75,7 +75,9 @@ def test_connections_between_ports_and_terminals(mdl):
     assert len(mdl.find_connections(p1)) == 1
     assert len(mdl.find_connections(p1, mdl.term(inner, "p_node"))) == 1
     assert mdl.find_connections(p1, p2) == []
-    assert mdl.get_connected_items(p1) == [mdl.term(inner, "p_node")]
+    # Like the real API, get_connected_items rejects ports (components/masks only).
+    with pytest.raises(Exception, match="must be a component or mask"):
+        mdl.get_connected_items(p1)
 
 
 def test_connecting_items_from_different_scopes_raises(mdl):
