@@ -17,11 +17,3 @@ ignore = [
 [lint.per-file-ignores]
 # `from .report_functions import *`
 "dss_thcc_lib/extra/auto_report/*.py" = ["F403", "F405"]
-
-# Known defects found by the first ruff run, baselined so CI starts green.
-# Fix the code, then delete the entry so the rule protects the file again.
-# `pd` is used but pandas is never imported (CSV loadshape path); `loadshape` is read
-# before it is assigned in load_loadshape(); `os` is re-imported inside a function.
-"dss_thcc_lib/component_scripts/comp_pvsystem.py" = ["F821", "F811"]
-# Duplicate dict key "phases": the later value silently wins.
-"dss_thcc_lib/extra/auto_report/power_flow_report.py" = ["F601"]
