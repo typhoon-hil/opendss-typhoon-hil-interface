@@ -209,17 +209,17 @@ class ChargeGraph(pg.GraphItem):
         text_item = pg.TextItem(f"{self.texts[data_list.index(mypoint)]}")
         text_item.setParentItem(self)
         text_item.setPos(QtCore.QPointF(mypoint[0], mypoint[1]))
-        text_item.setFont(QtGui.QFont("Times", 20, QFont.Bold))
+        text_item.setFont(QtGui.QFont("Times", 20, QtGui.QFont.Bold))
         self.displayed_text = text_item
 
-class AutoPlacerGUI(QMainWindow):
+class AutoPlacerGUI(QtWidgets.QMainWindow):
 
     def __init__(self, auto_placer_data, component_id_dict, start_placer=False):
         super().__init__()
 
         self.setWindowTitle("Automatic component placement")
         self.setGeometry(100, 100, 600, 500)
-        icon = QIcon("skin.png")
+        icon = QtGui.QIcon("skin.png")
         self.setWindowIcon(icon)
         self.UiComponents()
 
@@ -240,7 +240,7 @@ class AutoPlacerGUI(QMainWindow):
         self.component_id_dict = component_id_dict
 
         # Iteration sequence timer
-        self.placer_timer = QTimer()
+        self.placer_timer = QtCore.QTimer()
         self.placer_timer.setInterval(20)
         self.placer_timer.timeout.connect(self.show_iterations_sequence)
         if start_placer:
@@ -248,14 +248,14 @@ class AutoPlacerGUI(QMainWindow):
             self.start_component_placer()
 
         # All iteration sequences
-        self.all_iterations_timer = QTimer()
+        self.all_iterations_timer = QtCore.QTimer()
         self.all_iterations_timer.setInterval(200)
         self.all_iterations_timer.timeout.connect(self.show_all_iterations)
         self.all_position_iterations = []
         self.all_component_data_statuses = []
 
         # Display refresh timer
-        self.display_timer = QTimer()
+        self.display_timer = QtCore.QTimer()
         self.display_timer.setInterval(20)
         self.display_timer.timeout.connect(self.update_graph)
 
@@ -264,7 +264,7 @@ class AutoPlacerGUI(QMainWindow):
 
     def UiComponents(self):
 
-        widget = QWidget()
+        widget = QtWidgets.QWidget()
         pg.setConfigOptions(antialias=True)
         win = pg.GraphicsLayoutWidget()
         view = win.addViewBox()
@@ -284,7 +284,7 @@ class AutoPlacerGUI(QMainWindow):
         view.addItem(self.graph_item)
         view.addItem(self.grid_item)
 
-        layout = QGridLayout()
+        layout = QtWidgets.QGridLayout()
         widget.setLayout(layout)
         layout.addWidget(win, 0, 1, 3, 1)
 
@@ -1411,7 +1411,7 @@ if __name__ == '__main__':
     import sys
 
     # create pyqt5 app
-    app = QApplication(sys.argv)
+    app = QtWidgets.QApplication(sys.argv)
 
     # create the instance of our Window
     window = AutoPlacerGUI({}, {})
