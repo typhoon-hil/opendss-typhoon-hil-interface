@@ -3,6 +3,8 @@ import pathlib
 import json
 import ast
 
+import pandas as pd
+
 got_loadshape_points_list = []
 
 
@@ -677,7 +679,6 @@ def _open_object_loader(mdl, container_handle, obj_type, name_prop):
     :param name_prop: property handle holding the currently selected object's name.
     :return: the LoadObject dialog instance (caller should call .exec() on it).
     """
-    import os
     import dss_thcc_lib.gui_scripts.load_object as load_obj
     import pathlib
     import json
@@ -743,8 +744,6 @@ def load_loadshape(mdl, container_handle):
         npts = selected_obj_dict.get("npts")
         if npts:
             npts = ast.literal_eval(npts)
-        else:
-            npts = len(ast.literal_eval(loadshape))
 
         hour = selected_obj_dict.get("hour")
         if hour:
@@ -758,6 +757,11 @@ def load_loadshape(mdl, container_handle):
         else:
             selected_obj_dict.update({"loadshape_name": selected_object})
             loadshape = str(read_loadshape_from_json(mdl, container_handle, reload_dict=selected_obj_dict))
+
+        if not selected_obj_dict.get("npts") and loadshape:
+            # No stored point count: use the loadshape's length (it was read before
+            # `loadshape` existed, which raised NameError).
+            npts = len(ast.literal_eval(loadshape))
 
         if loadshape:
             loadshape = ast.literal_eval(loadshape)
