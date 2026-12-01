@@ -65,13 +65,13 @@ def test_compile_tpt_model(compile_tpt_model):
 def test_compare_dss_results():
 
     # Get the current value from the original DSS file snapshot
-    irms_original = utils.get_element_current(elem_name="1-2", elem_class="Line").get("mag_a")
+    irms_original = utils.get_element_currents(elem_name="1-2", elem_class="Line")["term1"]["mag_1"]
 
     # Compile the converted DSS and get the current value
     converted_dss = current_test_dir.joinpath("importer_output", f"{test_file_name} Target files",
                                               "dss", f"{test_file_name}_master.dss")
     utils.compile_dss_model(str(converted_dss))  # Compile converted dss model
-    irms_converted = utils.get_element_current(elem_name="LINE_1-2", elem_class="Line").get("mag_a")
+    irms_converted = utils.get_element_currents(elem_name="1-2", elem_class="Line")["term1"]["mag_1"]
 
     # Compare the values with 0.5% error tolerance
     assert abs(irms_converted - irms_original) <= 0.005*abs(irms_converted)

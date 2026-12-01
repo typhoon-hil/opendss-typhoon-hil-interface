@@ -77,23 +77,25 @@ def compile_dss_model(dss_file_path):
     return comp_result
 
 
-def import_dss_model(dss_file_path):
-    import importer.scripts.modules as dsm
+def import_dss_model(dss_file_path, auto_place_mode="charge-spring"):
+    # The importer modules import each other as top-level packages
+    # ("from import_to_tse ...", "from components ..."), same as importer/main.py.
+    importer_files_dir = str(pathlib.Path(__file__).parents[1].joinpath("importer", "importer_files"))
+    if importer_files_dir not in sys.path:
+        sys.path.append(importer_files_dir)
+    from convert_to_tse import convert_to_tse
 
     dss_file_name = pathlib.Path(dss_file_path).stem
     save_dir = pathlib.Path(dss_file_path).parent.joinpath("importer_output")
     save_dir.mkdir(parents=True, exist_ok=True)
-
-    # Create TSE model using the importer
-    comp_dict, circuit_name, loadshapes = dsm.getElements(dss_file_path)
-    placement_info = dsm.generatePlacementInfo(comp_dict)
-    mdl = dsm.generateSchematic(comp_dict, placement_info)
     output_file_name = str(save_dir.joinpath(f"{dss_file_name}.tse"))
-    mdl.save_as(output_file_name)
 
-    # Write loadshapes if they exist in the original DSS model
-    if loadshapes:
-        dsm.writeLoadShapes(loadshapes, str(save_dir), dss_file_name)
+    # Create and save the TSE model using the importer
+    convert_to_tse(
+        dss_file_path=pathlib.Path(dss_file_path),
+        output_path=pathlib.Path(output_file_name),
+        auto_place_mode=auto_place_mode,
+    )
 
     return output_file_name
 
@@ -140,11 +142,13 @@ def get_element_currents(elem_name, elem_class):
     dss.Circuit.SetActiveElement(f"{elem_class.upper()}.{elem_name}")
     current_meas = dss.CktElement.CurrentsMagAng()
     buses = dss.CktElement.BusNames()
+    # Buses written without node suffixes (e.g. "Bus1=2") default to nodes 1..phases.
+    default_nodes = [str(n) for n in range(1, dss.CktElement.NumPhases() + 1)]
 
     idx = 0
     for term_num, bus in enumerate(buses):
         term_dict = {}
-        for node in bus.split(".")[1:]:
+        for node in bus.split(".")[1:] or default_nodes:
             term_dict.update({f"mag_{node}": current_meas[idx * 2]})
             term_dict.update({f"ang_{node}": current_meas[(idx * 2) + 1]})
             idx += 1
