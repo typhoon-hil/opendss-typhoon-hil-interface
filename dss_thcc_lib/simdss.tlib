@@ -315,6 +315,7 @@ library "OpenDSS" {
 
                     CODE button_clicked
                         comp_script = return_comp_script(mdl, container_handle)
+                        mdl.info(comp_script.__file__)
                         comp_script.run_stability_analysis(mdl, container_handle)
                     ENDCODE
                 }
