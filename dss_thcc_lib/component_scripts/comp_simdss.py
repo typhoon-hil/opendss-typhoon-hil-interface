@@ -446,11 +446,11 @@ def run_stability_analysis(mdl, mask_handle):
             for idx, sw_element in enumerate(dss_sw_elements):
                 dss.Circuit.SetActiveElement(sw_element)
                 if comb[idx] == 0:
-                    dss.CktElement.Open(0, 0)
                     dss.CktElement.Open(1, 0)
+                    dss.CktElement.Open(2, 0)
                 elif comb[idx] == 1:
-                    dss.CktElement.Close(0, 0)
                     dss.CktElement.Close(1, 0)
+                    dss.CktElement.Close(2, 0)
             pf_results.update({comb: get_pf_results(mdl, dss)})
     else:
         sw_comb = ["no_sw"]
@@ -501,11 +501,11 @@ def run_stability_analysis(mdl, mask_handle):
                     for idx, sw_element in enumerate(dss_sw_elements):
                         dss.Circuit.SetActiveElement(sw_element)
                         if comb[idx] == 0:
-                            dss.CktElement.Open(0, 0)
                             dss.CktElement.Open(1, 0)
+                            dss.CktElement.Open(2, 0)
                         elif comb[idx] == 1:
-                            dss.CktElement.Close(0, 0)
                             dss.CktElement.Close(1, 0)
+                            dss.CktElement.Close(2, 0)
                     r1, r2, bus1, bus2, freq = get_zsc_impedances(mdl, mask_handle, dss, element, "matrix", ts)
                     case_data[comb] = {}
                     case_data[comb].update({"r1": r1, "r2": r2})
@@ -1161,7 +1161,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             log(f"Coupling: {dss_coupling_name}")
             dss.Circuit.SetActiveElement(f"LINE.{dss_coupling_name}")
 
-            dss.CktElement.Open(0, 0)
+            dss.CktElement.Open(1, 0)
             bus1, bus2 = [bus_name.split(".")[0] for bus_name in dss.CktElement.BusNames()]
             bus1_nodes, bus2_nodes = [bus_name.split(".")[1:] for bus_name in dss.CktElement.BusNames()]
             if not mdl.get_property_value(mdl.prop(coupling_handle, "flip_status")):
@@ -1283,8 +1283,8 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             dss.Transformers.Wdg(2)
             dss.Properties.Value("bus", f"isolated{bus2}")
             # dss.CktElement.Enabled(False)  # Maybe DSS Bug. Disabled PD Elements are shown in allPDEElements function
-            dss.CktElement.Open(0, 0)
             dss.CktElement.Open(1, 0)
+            dss.CktElement.Open(2, 0)
 
             bus1 = bus1.split('.')[0]
             bus2 = bus2.split('.')[0]
