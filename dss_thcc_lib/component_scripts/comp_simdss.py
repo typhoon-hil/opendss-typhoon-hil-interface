@@ -127,7 +127,7 @@ class AppendDialog(QDialog, Ui_Dialog):
         filter = "DSS (*.dss)"
         file_name = QtGui.QFileDialog()
         file_name.setFileMode(QFileDialog.ExistingFiles)
-        located_files = file_name.getOpenFileNames(self, "Select DSS files", "C:\Program Files\OpenDSS\Examples",
+        located_files = file_name.getOpenFileNames(self, "Select DSS files", r"C:\Program Files\OpenDSS\Examples",
                                                    filter)
 
         self.write_redirects(located_files[0])
@@ -234,8 +234,15 @@ def sim_with_opendss(mdl, mask_handle):
     except Exception as exc:
         _, _, tb = sys.exc_info()
         extracted_tb = traceback.extract_tb(tb)
-        raise type(exc)(
-            f"{exc} (File: '{extracted_tb[-1].filename}', Line: {extracted_tb[-1].lineno})")
+        location = f"(File: '{extracted_tb[-1].filename}', Line: {extracted_tb[-1].lineno})"
+        # Re-raise with the failing location appended. Some exception types (e.g. Typhoon's
+        # code-based exceptions) cannot be rebuilt from a single message; their constructor
+        # itself fails, which used to hide the real error behind a KeyError.
+        try:
+            new_exc = type(exc)(f"{exc} {location}")
+        except Exception:
+            new_exc = RuntimeError(f"{type(exc).__name__}: {exc} {location}")
+        raise new_exc from exc
 
 def run_command(mdl, mask_handle):
     import opendssdirect as dss
@@ -757,7 +764,7 @@ def run_stability_analysis(mdl, mask_handle):
                 report_cpl_data['topological_status_msg'] = "No"
                 stability_data[tse_name].update({"report_cpl": report_cpl_data})
 
-        mdl.info(f"- Detailed stability report saved on: {stability_data['dss_folder']}\stability_report.txt")
+        mdl.info(rf"- Detailed stability report saved on: {stability_data['dss_folder']}\stability_report.txt")
         detailed_report(mdl, stability_data)
         mdl.info(f"\nSummary Report:")
         summary_report(mdl, stability_data)
@@ -1706,7 +1713,7 @@ def get_pf_results(mdl, dss):
     pf_results = {}
     tse_cpl_elements = []
     dss_cpl_elements = []
-    for coupling_handle in get_all_dss_elements(mdl, comp_type="Coupling"):
+    for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
         tse_cpl_elements.append(coupling_handle)
         dss_cpl_elements.append(f"LINE.{mdl.get_name(coupling_handle)}")
 
@@ -1744,7 +1751,7 @@ def format_report_line(original_string, new_string, ini_pos, sub_item=False):
 def detailed_report(mdl, stability_data):
 
     window_report = 120
-    file_name = f"{stability_data['dss_folder']}\stability_report.txt"
+    file_name = rf"{stability_data['dss_folder']}\stability_report.txt"
 
     with open(file_name, mode="w", encoding="utf-8") as file:
         file.write(f"Stability Report for {stability_data.get('mdlfile_name')}\n")
