@@ -596,7 +596,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -675,7 +675,7 @@ model "ieee_13bus" {
                 i_rms_meas = "True"
                 phase_a = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -792,7 +792,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -906,7 +906,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -1074,7 +1074,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -1200,7 +1200,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -1279,7 +1279,7 @@ model "ieee_13bus" {
                 i_rms_meas = "True"
                 phase_b = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1353,7 +1353,7 @@ model "ieee_13bus" {
                 phase_a = "False"
                 phase_c = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1416,7 +1416,7 @@ model "ieee_13bus" {
                 phase_a = "False"
                 phase_b = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1479,7 +1479,7 @@ model "ieee_13bus" {
                 phase_b = "False"
                 phase_c = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1533,7 +1533,7 @@ model "ieee_13bus" {
             i_inst_meas = "True"
             i_rms_meas = "True"
             power_meas = "True"
-            snubber_val = "1e7"
+            snubber_val = "1e5"
             v_phase_inst_meas = "True"
             v_phase_rms_meas = "True"
         }
