@@ -179,6 +179,18 @@ def _shunt_or_series_connection(obj_properties) -> str:
     return "Y"
 
 
+def _library_kv(obj_properties, tp_connection):
+    """
+    kV of a Capacitor or Reactor as the library expects it: line-to-line for any phase
+    count. OpenDSS gives a 1-phase element's kv as the voltage across it, which for a
+    non-delta connection is line-to-neutral.
+    """
+    kv = obj_properties["kv"]
+    if int(float(obj_properties["phases"])) == 1 and tp_connection != "Δ":
+        return repr(float(kv) * 3 ** 0.5)
+    return kv
+
+
 def capacitor(obj_name: str) -> dict:
     prop_name = "Capacitor"
     mask_properties = {}
@@ -198,6 +210,7 @@ def capacitor(obj_name: str) -> dict:
         mask_properties[typhoon_property] = obj_properties[prop]
 
     mask_properties["tp_connection"] = _shunt_or_series_connection(obj_properties)
+    mask_properties["Kv"] = _library_kv(obj_properties, mask_properties["tp_connection"])
 
     # Global base frequency checkbox
     set_global_basefrequency(mask_properties)
@@ -224,6 +237,7 @@ def reactor(obj_name: str) -> dict:
         mask_properties[typhoon_property] = obj_properties[prop]
 
     mask_properties["tp_connection"] = _shunt_or_series_connection(obj_properties)
+    mask_properties["Kv"] = _library_kv(obj_properties, mask_properties["tp_connection"])
 
     # Global base frequency checkbox
     set_global_basefrequency(mask_properties)

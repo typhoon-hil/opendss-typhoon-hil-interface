@@ -1,5 +1,5 @@
 # Importer round trip for capacitors and reactors in every connection type:
-# series (with and without node numbers), grounded wye and delta.
+# series (with and without node numbers), grounded wye and delta, 3- and 1-phase.
 import pytest
 import os
 from pathlib import Path
@@ -28,6 +28,8 @@ compared_elements = [
     ("Reactor", "rser"),        # series, bus2 with node numbers
     ("Capacitor", "cshunt"),    # grounded wye
     ("Reactor", "rdelta"),      # delta
+    ("Capacitor", "c1ph"),      # 1-phase grounded wye (kv line-to-neutral)
+    ("Reactor", "r1ph"),        # 1-phase grounded wye (kv line-to-neutral)
 ]
 
 
