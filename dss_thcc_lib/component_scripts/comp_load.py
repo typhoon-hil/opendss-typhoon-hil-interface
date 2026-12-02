@@ -1474,8 +1474,10 @@ def load_pre_compile_function(mdl, mask_handle, prop_dict):
         q_cpl = prop_dict["Sn_3ph"] * ((1 - pf * pf) ** 0.5)
         pf_3ph_set = prop_dict["pf_3ph"]
     else:
+        # Leading: OpenDSS takes a negative pf, but the load still consumes active
+        # power; only the reactive setpoint changes sign.
         pf = -1 * prop_dict["pf_3ph"]
-        p_cpl = prop_dict["Sn_3ph"] * pf
+        p_cpl = prop_dict["Sn_3ph"] * prop_dict["pf_3ph"]
         q_cpl = -prop_dict["Sn_3ph"] * ((1 - pf * pf) ** 0.5)
         pf_3ph_set = prop_dict["pf_3ph"]
 
