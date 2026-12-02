@@ -2,7 +2,8 @@ Clear
 
 // Importer round trip for capacitor and reactor connection types:
 // series (with and without node numbers), grounded wye and delta, plus 1-phase
-// grounded wye, whose kv OpenDSS reads as line-to-neutral.
+// grounded wye and 1-phase series, whose kv OpenDSS reads as the voltage across
+// the element.
 
 New Circuit.SeriesElements
 ~ bus1=src basekv=12.47 pu=1.0 mvasc3=200000 mvasc1=200000
@@ -16,6 +17,9 @@ New Reactor.rdelta phases=3 bus1=b2 kvar=200 kv=12.47 conn=delta
 New Load.ld phases=3 bus1=b4 kv=12.47 kw=3000 kvar=1500 model=2
 New Capacitor.c1ph phases=1 bus1=b1.1 kvar=300 kv=7.2
 New Reactor.r1ph phases=1 bus1=b4.1 kvar=150 kv=7.2
+New Capacitor.c1ser phases=1 bus1=b1.1 bus2=b5.1 kvar=3000 kv=7.2
+New Reactor.r1ser phases=1 bus1=b5.1 bus2=b6.1 kvar=500 kv=7.2
+New Load.ld1ph phases=1 bus1=b6.1 kv=7.2 kw=500 kvar=150 model=2
 
 Set voltagebases=[12.47]
 calcv

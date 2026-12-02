@@ -30,6 +30,8 @@ compared_elements = [
     ("Reactor", "rdelta"),      # delta
     ("Capacitor", "c1ph"),      # 1-phase grounded wye (kv line-to-neutral)
     ("Reactor", "r1ph"),        # 1-phase grounded wye (kv line-to-neutral)
+    ("Capacitor", "c1ser"),     # 1-phase series
+    ("Reactor", "r1ser"),       # 1-phase series
 ]
 
 
