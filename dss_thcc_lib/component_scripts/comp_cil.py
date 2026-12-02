@@ -460,6 +460,7 @@ def phase_n_selector(mdl, container_handle, new_value):
 
 def define_icon(mdl, mask_handle):
     # Restore old image
+    mdl.set_component_icon_image(mask_handle, 'images/cil_load.svg')
     return
 
 
