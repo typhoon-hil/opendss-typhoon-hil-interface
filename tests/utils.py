@@ -144,14 +144,20 @@ def get_element_currents(elem_name, elem_class):
     buses = dss.CktElement.BusNames()
     # Buses written without node suffixes (e.g. "Bus1=2") default to nodes 1..phases.
     default_nodes = [str(n) for n in range(1, dss.CktElement.NumPhases() + 1)]
+    # CurrentsMagAng holds NumConductors entries per terminal, including conductors the
+    # bus name does not list (e.g. the implicit neutral of a single-phase transformer
+    # winding), so each terminal starts at term_num * NumConductors.
+    num_conductors = dss.CktElement.NumConductors()
 
-    idx = 0
     for term_num, bus in enumerate(buses):
         term_dict = {}
-        for node in bus.split(".")[1:] or default_nodes:
+        # A bus may list more nodes than the element has conductors (a 1-phase shunt
+        # capacitor reports bus2 as "bus.0.0.0"), so only the first num_conductors count.
+        nodes = (bus.split(".")[1:] or default_nodes)[:num_conductors]
+        for cond, node in enumerate(nodes):
+            idx = term_num * num_conductors + cond
             term_dict.update({f"mag_{node}": current_meas[idx * 2]})
             term_dict.update({f"ang_{node}": current_meas[(idx * 2) + 1]})
-            idx += 1
         currents_dict.update({f"term{term_num + 1}": term_dict})
 
     return currents_dict
