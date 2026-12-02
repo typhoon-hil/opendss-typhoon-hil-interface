@@ -498,6 +498,12 @@ def load(obj_name: str) -> dict:
         else:
             mask_properties[typhoon_property] = obj_properties[prop]
 
+    # The library's Vn_3ph is line-to-line for any phase count (a grounded 1-phase load
+    # uses Vn_3ph / sqrt(3)), while OpenDSS gives a 1-phase wye load's kV line-to-neutral.
+    # tse_to_opendss divides it back.
+    if n_phases == 1 and mask_properties["tp_connection"] == "Y - Grounded":
+        mask_properties["Vn_3ph"] = repr(float(obj_properties["kV"]) * 3 ** 0.5)
+
     # Fix unsupported number of phases
     if n_phases == 2:
         mask_properties["phases"] = "1"
