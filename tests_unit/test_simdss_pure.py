@@ -86,6 +86,23 @@ def test_command_buttons_rejects_unknown_property_name(mdl):
 
 
 
+# --------------------------------------------------------- OpenDSS object names
+def test_dss_object_name_matches_tse_to_opendss_naming(mdl):
+    # Regression: names were built as fqn.replace(".", "_"), but tse_to_opendss uses "-"
+    # for elements inside subsystems and the plain name for buses, so nested elements
+    # (e.g. LINE.ZONE-COUPLING1) were never found in the OpenDSS circuit.
+    zone, _ = mdl.new_subsystem("Zone")
+    top_line = mdl.create_component("OpenDSS/Line", name="Line1")
+    top_bus = mdl.create_component("OpenDSS/Bus", name="Bus1")
+    nested_coupling = mdl.create_component("OpenDSS/Coupling", parent=zone, name="Coupling1")
+    nested_bus = mdl.create_component("OpenDSS/Bus", parent=zone, name="BusZ")
+
+    assert comp_simdss.dss_object_name(mdl, top_line) == "LINE1"
+    assert comp_simdss.dss_object_name(mdl, top_bus) == "BUS1"
+    assert comp_simdss.dss_object_name(mdl, nested_coupling) == "ZONE-COUPLING1"
+    assert comp_simdss.dss_object_name(mdl, nested_bus) == "BUSZ"
+
+
 # ------------------------------------------------- sim_with_opendss error re-raise
 class _CodeBasedError(Exception):
     """Mimics Typhoon exceptions: built from a numeric code, looked up in a table.

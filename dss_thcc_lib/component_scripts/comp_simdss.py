@@ -414,7 +414,7 @@ def run_stability_analysis(mdl, mask_handle):
     initial_condition = []
     for switch_handle in get_all_dss_elements(mdl, comp_type=["Controlled Switch"]):
         tse_sw_elements.append(switch_handle)
-        dss_sw_elements.append(f"LINE.{mdl.get_name(switch_handle)}")
+        dss_sw_elements.append(f"LINE.{mdl.get_fqn(switch_handle).replace('.', '-')}")
         initial_condition.append(1 if mdl.get_property_value(mdl.prop(switch_handle, "initial_state")) == "on" else 0)
 
     # Get the original power flow at the Coupling Elements
@@ -423,7 +423,7 @@ def run_stability_analysis(mdl, mask_handle):
     # Add switches from the Storage Components
     for storage_handle in get_all_dss_elements(mdl, comp_type=["Storage"]):
         tse_sw_elements.append(storage_handle)
-        storage_dss_name = mdl.get_fqn(storage_handle).replace(".", "_").upper()
+        storage_dss_name = dss_object_name(mdl, storage_handle)
         dss_sw_elements.append(f"LINE.{storage_dss_name}")
         initial_condition.append(0)
         # Creating the switch on the DSS model
@@ -491,7 +491,7 @@ def run_stability_analysis(mdl, mask_handle):
     dss_cpl_elements = []
     for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
         tse_cpl_elements.append(coupling_handle)
-        dss_cpl_elements.append(f"LINE.{mdl.get_name(coupling_handle)}")
+        dss_cpl_elements.append(f"LINE.{mdl.get_fqn(coupling_handle).replace('.', '-')}")
 
     if dss_cpl_elements:
         mdl.info("\nOpenDSS Coupling Assistance started...")
@@ -938,6 +938,19 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
     return r1, r2, bus1, bus2, freq
 
 
+def dss_object_name(mdl, comp_handle):
+    """
+    OpenDSS name that tse_to_opendss gives a TSE component (upper case).
+
+    Buses become node names from the bus component's own name, even inside a
+    subsystem. Other elements keep their name at the top level and, inside a
+    subsystem, use the FQN with "." replaced by "-" (e.g. "ZONE-COUPLING1").
+    """
+    if mdl.get_component_type_name(comp_handle) == "Bus":
+        return mdl.get_name(comp_handle).upper()
+    return mdl.get_fqn(comp_handle).replace(".", "-").upper()
+
+
 def build_dss_new_command(dss_type, name, props):
     params = [f'{param}={props.get(param)}' for param in props]
     return "new" + f" {dss_type}.{name} " + " ".join(params)
@@ -954,7 +967,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Add Snubbers of the Three-Phase Meters
         log("Bus Compensation Stage...")
         for bus_handle in get_all_dss_elements(mdl, comp_type=["Bus"]):
-            bus_name = mdl.get_fqn(bus_handle).replace(".", "_").upper()
+            bus_name = dss_object_name(mdl, bus_handle)
             log(f"Bus: {bus_name}")
 
             if mdl.get_item("meter_3ph", parent=bus_handle):
@@ -972,7 +985,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Convert to pure resistive impedance
         log("Vsource Compensation Stage...")
         for vsource_handle in get_all_dss_elements(mdl, comp_type=["Vsource"]):
-            dss_vsource_name = mdl.get_fqn(vsource_handle).replace(".", "_").upper()
+            dss_vsource_name = dss_object_name(mdl, vsource_handle)
             log(f"Vsource: {dss_vsource_name}")
             dss.Circuit.SetActiveElement(f"VSOURCE.{dss_vsource_name}")
 
@@ -997,7 +1010,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Convert to pure resistive impedance
         log("Line Compensation Stage...")
         for line_handle in get_all_dss_elements(mdl, comp_type=["Line"]):
-            dss_line_name = mdl.get_fqn(line_handle).replace(".", "_").upper()
+            dss_line_name = dss_object_name(mdl, line_handle)
             log(f"Line: {dss_line_name}")
             dss.Circuit.SetActiveElement(f"LINE.{dss_line_name}")
 
@@ -1066,7 +1079,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Convert to pure resistive impedance
         log("Load Compensation Stage...")
         for load_handle in get_all_dss_elements(mdl, comp_type=["Load"]):
-            dss_load_name = mdl.get_fqn(load_handle).replace(".", "_").upper()
+            dss_load_name = dss_object_name(mdl, load_handle)
             log(f"Load: {dss_load_name}")
             dss.Circuit.SetActiveElement(f"LOAD.{dss_load_name}")
 
@@ -1167,7 +1180,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         log("Coupling Compensation Stage...")
         for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
             # Opening DSS Line
-            dss_coupling_name = mdl.get_fqn(coupling_handle).replace(".", "_").upper()
+            dss_coupling_name = dss_object_name(mdl, coupling_handle)
             log(f"Coupling: {dss_coupling_name}")
             dss.Circuit.SetActiveElement(f"LINE.{dss_coupling_name}")
 
@@ -1238,7 +1251,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # The connection of the transmission lines is according to the connection type of the transformer
         log("Three-Phase Transformer Compensation Stage...")
         for trf_handle in get_all_dss_elements(mdl, comp_type=["Three-Phase Transformer"]):
-            dss_trf_name = mdl.get_fqn(trf_handle).replace(".", "_").upper()
+            dss_trf_name = dss_object_name(mdl, trf_handle)
             log(f"Transformer: {dss_trf_name}")
 
             # dss.Text.Command("calcv")
@@ -1477,7 +1490,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
 
     elif element_type in ["Manual Switch", "Controlled Switch"]:
         for swt_handle in get_all_dss_elements(mdl, comp_type=["Manual Switch", "Controlled Switch"]):
-            dss_swt_name = mdl.get_fqn(swt_handle).replace(".", "_").upper()
+            dss_swt_name = dss_object_name(mdl, swt_handle)
             dss.Circuit.SetActiveElement(f"LINE.{dss_swt_name}")
             dss.Lines.C1(0)
             dss.Lines.C0(0)
@@ -1492,7 +1505,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Disable the Storage and create Three Reactors (L and C filter branches, and meter snubbers)
         log("Storage Compensation Stage...")
         for storage_handle in get_all_dss_elements(mdl, comp_type=["Storage"]):
-            dss_storage_name = mdl.get_fqn(storage_handle).replace(".", "_").upper()
+            dss_storage_name = dss_object_name(mdl, storage_handle)
             log(f"Storage: {dss_storage_name}")
             dss.Circuit.SetActiveElement(f"STORAGE.{dss_storage_name}")
 
@@ -1548,7 +1561,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Disable the Generator and create One Reactor (Generator Impedance)
         log("Generator Compensation Stage...")
         for generator_handle in get_all_dss_elements(mdl, comp_type=["Generator"]):
-            dss_generator_name = mdl.get_fqn(generator_handle).replace(".", "_").upper()
+            dss_generator_name = dss_object_name(mdl, generator_handle)
             log(f"Generator: {dss_generator_name}")
             dss.Circuit.SetActiveElement(f"GENERATOR.{dss_generator_name}")
             generator_bus = dss.Properties.Value("bus1").split(".")[0]
@@ -1616,7 +1629,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
         # Disable the Generator and create One Reactor (Generator Impedance)
         log("PVSystem Compensation Stage...")
         for pv_handle in get_all_dss_elements(mdl, comp_type=["PV System"]):
-            dss_pv_name = mdl.get_fqn(pv_handle).replace(".", "_").upper()
+            dss_pv_name = dss_object_name(mdl, pv_handle)
             log(f"PVSystem: {pv_handle}")
             dss.Circuit.SetActiveElement(f"PVSYSTEM.{dss_pv_name}")
             pv_bus = dss.Properties.Value("bus1")
@@ -1716,7 +1729,7 @@ def get_pf_results(mdl, dss):
     dss_cpl_elements = []
     for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
         tse_cpl_elements.append(coupling_handle)
-        dss_cpl_elements.append(f"LINE.{mdl.get_name(coupling_handle)}")
+        dss_cpl_elements.append(f"LINE.{mdl.get_fqn(coupling_handle).replace('.', '-')}")
 
     dss.Text.Command("Calcv")
     dss.Text.Command("Solve Mode=Snap")
@@ -1930,14 +1943,14 @@ def summary_report(mdl, stability_data):
 def check_topological_conflicts(mdl, dss, cpl_handle, restore_names_dict):
 
     cpl_mode = mdl.get_property_value(mdl.prop(cpl_handle, "auto_mode"))
-    cpl_name = mdl.get_fqn(cpl_handle).replace(".", "_").upper()
+    cpl_name = dss_object_name(mdl, cpl_handle)
     dss.Circuit.SetActiveElement(f"LINE.{cpl_name}")
 
     dss_tse_dict_handles = {}
     supported_components = ["Bus", "Line", "Generator", "Vsource", "Capacitor Bank",
                             "Three-Phase Transformer", "Single-Phase Transformer", "PV System"]
     for comp_handle in get_all_dss_elements(mdl, comp_type=supported_components):
-        comp_name = mdl.get_fqn(comp_handle).replace(".", "_").upper()
+        comp_name = dss_object_name(mdl, comp_handle)
         dss_tse_dict_handles.update({f"{comp_name}": comp_handle})
 
     cs_bus = [dss.Properties.Value("bus1").upper().split(".")[0]]
