@@ -567,8 +567,31 @@ def mask_dialog_dynamics(mdl, mask_handle, caller_prop_handle=None, init=False):
             mdl.set_property_disp_value(prop, True)
 
 
+# The meters' phase-to-neutral snubber resistance. Far above the library default (1e5)
+# it made a 480 V bus with 0.4 ohm loads collapse on HIL (IEEE 13 Load 634: 10 MOhm read
+# 178 V instead of 268 V; 100 kOhm and 10 kOhm were correct).
+SNUBBER_WARN_OHM = 1e6
+
+
+def warn_large_snubber(mdl, mask_handle):
+    comp_handle = mdl.get_parent(mask_handle)
+    try:
+        snubber = float(mdl.get_property_value(mdl.prop(mask_handle, "snubber_val")))
+    except (TypeError, ValueError):
+        return
+    if snubber > SNUBBER_WARN_OHM:
+        mdl.warning(
+            f"{mdl.get_fqn(comp_handle)}: snubber resistance {snubber:g} ohm is very large "
+            f"(default 1e5). On low-voltage, high-current buses this can make HIL voltages "
+            f"inaccurate; keep it at or below {SNUBBER_WARN_OHM:g} ohm.",
+            context=comp_handle,
+        )
+
+
 def pre_compilation(mdl, mask_handle):
     comp_handle = mdl.get_parent(mask_handle)
+
+    warn_large_snubber(mdl, mask_handle)
 
     #
     # Updates the inner single-phase meters fgrid
