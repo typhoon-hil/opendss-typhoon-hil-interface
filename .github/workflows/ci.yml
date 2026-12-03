@@ -14,9 +14,9 @@ jobs:
           python-version: "3.10"
       - run: pip install ruff==0.16.9
       - name: Ruff (syntax errors + pyflakes)
-        run: ruff check dss_thcc_lib tests_unit importer tests
+        run: ruff check dss_thcc_lib tests_unit importer tests tse_to_opendss
       - name: Byte-compile
-        run: python -m compileall -q dss_thcc_lib tests_unit importer tests
+        run: python -m compileall -q dss_thcc_lib tests_unit importer tests tse_to_opendss
 
   unit-tests:
     runs-on: ubuntu-latest
