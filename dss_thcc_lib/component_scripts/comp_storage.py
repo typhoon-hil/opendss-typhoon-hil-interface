@@ -2,6 +2,7 @@ import pathlib
 import json
 import ast
 from dss_thcc_lib.component_scripts import loadshape_store
+from dss_thcc_lib.component_scripts.circuit_search import find_components
 
 got_loadshape_points_list = []
 
@@ -204,25 +205,8 @@ def load_loadshape(mdl, container_handle):
         mdl.set_property_disp_value(loadshape_from_file_column_prop, str(loadshape_from_file_column))
 
 def get_all_circuit_storages(mdl, mask_handle, parent_comp=None):
-    component_list = []
-    if parent_comp:  # Component inside a subsystem (recursive function)
-        all_components = mdl.get_items(parent_comp)
-    else:  # Top level call
-        all_components = mdl.get_items()
-
-    for comp in all_components:
-        try:
-            type_name = mdl.get_component_type_name(comp)
-            if type_name and type_name == "Storage":
-                component_list.append(comp)
-            elif not type_name:  # Component is a subsystem
-                component_list.extend(get_all_circuit_storages(mdl, mdl.get_mask(comp), parent_comp=comp))
-        except Exception as e:
-            # Some components (such as ports and connections) cannot be used with
-            # get_component_type_name
-            mdl.info(f"get_all_circuit_storages: skipping component that could not be inspected: {e}")
-    # Return the list of component handles
-    return component_list
+    """Handles of all Storage components, including inside subsystems."""
+    return find_components(mdl, ["Storage"], parent_comp=parent_comp)
 
 def verify_time_loadshape_sizes(mdl, mask_handle, caller=None):
     import ast

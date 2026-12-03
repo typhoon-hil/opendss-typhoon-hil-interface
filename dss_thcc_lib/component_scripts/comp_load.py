@@ -1,5 +1,6 @@
 import ast
 from dss_thcc_lib.component_scripts import loadshape_store
+from dss_thcc_lib.component_scripts.circuit_search import find_components
 from typhoon.api.schematic_editor.const import ITEM_CONNECTION, ITEM_COMPONENT
 
 got_loadshape_points_list = []
@@ -1118,26 +1119,8 @@ def connections_ts_mode_dynamics(mdl, mask_handle, created_ports):
 
 
 def get_all_circuit_loads(mdl, mask_handle, parent_comp=None):
-    component_list = []
-    if parent_comp:  # Component inside a subsystem (recursive function)
-        all_components = mdl.get_items(parent_comp)
-    else:  # Top level call
-        all_components = mdl.get_items()
-
-    for comp in all_components:
-        try:
-            type_name = mdl.get_component_type_name(comp)
-            if type_name and type_name == "Load":
-                component_list.append(comp)
-            elif not type_name:  # Component is a subsystem
-                component_list.extend(
-                    get_all_circuit_loads(mdl, mdl.get_mask(comp), parent_comp=comp))
-        except Exception as e:
-            # Some components (such as ports and connections) cannot be used with
-            # get_component_type_name
-            pass
-    # Return the list of component handles
-    return component_list
+    """Handles of all Load components, including inside subsystems."""
+    return find_components(mdl, ["Load"], parent_comp=parent_comp)
 
 
 def restore_all_loads_points(mdl, mask_handle):

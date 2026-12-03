@@ -18,6 +18,8 @@ from math import log10, floor
 import ast
 import itertools
 
+from dss_thcc_lib.component_scripts.circuit_search import find_components
+
 
 # Append commands dialog
 class Ui_Dialog(object):
@@ -777,26 +779,8 @@ def run_stability_analysis(mdl, mask_handle):
 
 
 def get_all_dss_elements(mdl, comp_type, parent_comp=None):
-
-    component_list = []
-    if parent_comp:  # Component inside a subsystem (recursive function)
-        all_components = mdl.get_items(parent_comp)
-    else:  # Top level call
-        all_components = mdl.get_items()
-
-    for comp in all_components:
-        try:
-            type_name = mdl.get_component_type_name(comp)
-            if type_name and type_name in comp_type and mdl.is_enabled(comp):
-                component_list.append(comp)
-            elif not type_name:  # Component is a subsystem
-                component_list.extend(get_all_dss_elements(mdl, comp_type, parent_comp=comp))
-        except Exception as e:
-            # Some components (such as ports and connections) cannot be used with
-            # get_component_type_name
-            pass
-    # Return the list of component handles
-    return component_list
+    """Handles of the enabled components whose type name is in comp_type, including inside subsystems."""
+    return find_components(mdl, comp_type, enabled_only=True, parent_comp=parent_comp)
 
 
 def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
