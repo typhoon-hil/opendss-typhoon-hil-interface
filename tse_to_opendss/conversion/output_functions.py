@@ -244,7 +244,7 @@ LOADSHAPE_TEXT_KEYS = ("interval_unit", "hour", "useactual", "csv_file", "csv_pa
 
 def loadshape_store_entry(tse_properties):
     """A component's own load shape, in the format the GUI keeps in general_objects.json
-    (comp_load._build_loadshape_dict)."""
+    (dss_thcc_lib loadshape_store.build_loadshape_dict)."""
     points = tse_properties.get("loadshape", "[]")
     from_file = str(tse_properties.get("loadshape_from_file", "False"))
     return {

@@ -65,3 +65,18 @@ def test_matching_store_entry_is_not_rewritten(mdl_in_tmp, store_path, module):
     before = store_path.stat().st_mtime_ns
     module.read_loadshape_from_json(mdl_in_tmp, mask)          # same shape: no write
     assert store_path.stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize("module, reads_disp", [(comp_load, False), (comp_pvsystem, True), (comp_storage, True)],
+                         ids=["comp_load", "comp_pvsystem", "comp_storage"])
+def test_each_component_reads_its_points_from_the_same_source_as_before(mdl_in_tmp, store_path, module, reads_disp):
+    # The shared loadshape_store keeps each module's source: Load reads property values,
+    # PV system and Storage read display values.
+    mask = component(mdl_in_tmp, "[0.1, 0.2]")
+    mdl_in_tmp.seed_disp(mask, loadshape="[0.7, 0.8]")
+    module.got_loadshape_points_list = []
+
+    points = module.read_loadshape_from_json(mdl_in_tmp, mask)
+
+    assert str(points) == ("[0.7, 0.8]" if reads_disp else "[0.1, 0.2]")
+    assert module.got_loadshape_points_list == [mdl_in_tmp.get_parent(mask)]
