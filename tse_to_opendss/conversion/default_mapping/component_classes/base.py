@@ -4,6 +4,10 @@ class Circuit:
         self.name = name
         self.components = []
         self.simulation_parameters = simulation_parameters
+        # LineCodes defined by the model's lines in this conversion: NAME -> (name, props, line)
+        self.model_linecodes = {}
+        # LoadShapes defined by the model's components in this conversion: NAME -> (name, entry, owner)
+        self.model_loadshapes = {}
 
 
 class Component:

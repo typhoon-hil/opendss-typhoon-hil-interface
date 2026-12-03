@@ -116,12 +116,12 @@ model "ieee_13bus" {
             Length = "0.152"
             cmatrix = "[9.3933 -1.7829 -2.7864 | -1.7829 8.5371 -1.0859 | -2.7864 -1.0859 8.9411]"
             d_C = "[[9.3933e-09, -1.7829000000000001e-09, -2.7864000000000002e-09], [-1.7829000000000001e-09, 8.537100000000001e-09, -1.0859000000000001e-09], [-2.7864000000000002e-09, -1.0859000000000001e-09, 8.941100000000001e-09]]"
-            d_R = "[[0.4676, 0.0982, 0.0969], [0.0982, 0.4345, 0.0954], [0.0969, 0.0954, 0.4621]]"
+            d_R = "[[0.4676, 0.0982, 0.0969], [0.0982, 0.4645, 0.0954], [0.0969, 0.0954, 0.4621]]"
             d_X = "[[0.7341, 0.2632, 0.3117], [0.2632, 0.7446, 0.2392], [0.3117, 0.2392, 0.7526]]"
             global_basefreq = "False"
             input_type = "LineCode"
             obj_mode = "matrix"
-            rmatrix = "[0.4676 0.0982 0.0969 | 0.0982 0.4345 0.0954 | 0.0969 0.0954 0.4621]"
+            rmatrix = "[0.4676 0.0982 0.0969 | 0.0982 0.4645 0.0954 | 0.0969 0.0954 0.4621]"
             selected_object = "CONFIG_602"
             xmatrix = "[0.7341 0.2632 0.3117 | 0.2632 0.7446 0.2392 | 0.3117 0.2392 0.7526]"
         }
@@ -210,14 +210,14 @@ model "ieee_13bus" {
             Length = "0.610"
             cmatrix = "[10.3836 -3.2896 -2.076 | -3.2896 9.823 -1.2225 | -2.076 -1.2225 9.2938]"
             d_C = "[[1.03836e-08, -3.2896000000000003e-09, -2.0760000000000003e-09], [-3.2896000000000003e-09, 9.823000000000001e-09, -1.2225e-09], [-2.0760000000000003e-09, -1.2225e-09, 9.2938e-09]]"
-            d_R = "[[0.2153, 0.0936, 0.0982], [0.0936, 0.2097, 0.0954], [0.0982, 0.0954, 0.2121]]"
-            d_X = "[[0.6325, 0.3117, 0.0982], [0.3117, 0.6511, 0.2392], [0.0982, 0.2392, 0.643]]"
+            d_R = "[[0.2153, 0.0969, 0.0982], [0.0969, 0.2097, 0.0954], [0.0982, 0.0954, 0.2121]]"
+            d_X = "[[0.6325, 0.3117, 0.2632], [0.3117, 0.6511, 0.2392], [0.2632, 0.2392, 0.643]]"
             global_basefreq = "False"
             input_type = "LineCode"
             obj_mode = "matrix"
-            rmatrix = "[0.2153 0.0936 0.0982 | 0.0936 0.2097 0.0954 | 0.0982 0.0954 0.2121]"
+            rmatrix = "[0.2153 0.0969 0.0982 | 0.0969 0.2097 0.0954 | 0.0982 0.0954 0.2121]"
             selected_object = "CONFIG_601"
-            xmatrix = "[0.6325 0.3117 0.0982 | 0.3117 0.6511 0.2392 | 0.0982 0.2392 0.643]"
+            xmatrix = "[0.6325 0.3117 0.2632 | 0.3117 0.6511 0.2392 | 0.2632 0.2392 0.643]"
         }
         [
             position = 8456, 8656
@@ -345,14 +345,14 @@ model "ieee_13bus" {
             Length = "0.305"
             cmatrix = "[10.3836 -3.2896 -2.076 | -3.2896 9.823 -1.2225 | -2.076 -1.2225 9.2938]"
             d_C = "[[1.03836e-08, -3.2896000000000003e-09, -2.0760000000000003e-09], [-3.2896000000000003e-09, 9.823000000000001e-09, -1.2225e-09], [-2.0760000000000003e-09, -1.2225e-09, 9.2938e-09]]"
-            d_R = "[[0.2153, 0.0936, 0.0982], [0.0936, 0.2097, 0.0954], [0.0982, 0.0954, 0.2121]]"
-            d_X = "[[0.6325, 0.3117, 0.0982], [0.3117, 0.6511, 0.2392], [0.0982, 0.2392, 0.643]]"
+            d_R = "[[0.2153, 0.0969, 0.0982], [0.0969, 0.2097, 0.0954], [0.0982, 0.0954, 0.2121]]"
+            d_X = "[[0.6325, 0.3117, 0.2632], [0.3117, 0.6511, 0.2392], [0.2632, 0.2392, 0.643]]"
             global_basefreq = "False"
             input_type = "LineCode"
             obj_mode = "matrix"
-            rmatrix = "[0.2153 0.0936 0.0982 | 0.0936 0.2097 0.0954 | 0.0982 0.0954 0.2121]"
+            rmatrix = "[0.2153 0.0969 0.0982 | 0.0969 0.2097 0.0954 | 0.0982 0.0954 0.2121]"
             selected_object = "CONFIG_601"
-            xmatrix = "[0.6325 0.3117 0.0982 | 0.3117 0.6511 0.2392 | 0.0982 0.2392 0.643]"
+            xmatrix = "[0.6325 0.3117 0.2632 | 0.3117 0.6511 0.2392 | 0.2632 0.2392 0.643]"
         }
         [
             position = 8456, 9072
@@ -373,7 +373,7 @@ model "ieee_13bus" {
 
         component "OpenDSS/Line" Line_684652 {
             Length = "0.244"
-            cmatrix = "[148.3273]"
+            cmatrix = "[146.6787]"
             d_C = "0.0"
             d_R = "[0.8343]"
             d_X = "[0.3184]"
@@ -421,14 +421,14 @@ model "ieee_13bus" {
             Length = "0.610"
             cmatrix = "[10.3836 -3.2896 -2.076 | -3.2896 9.823 -1.2225 | -2.076 -1.2225 9.2938]"
             d_C = "[[1.03836e-08, -3.2896000000000003e-09, -2.0760000000000003e-09], [-3.2896000000000003e-09, 9.823000000000001e-09, -1.2225e-09], [-2.0760000000000003e-09, -1.2225e-09, 9.2938e-09]]"
-            d_R = "[[0.2153, 0.0936, 0.0982], [0.0936, 0.2097, 0.0954], [0.0982, 0.0954, 0.2121]]"
-            d_X = "[[0.6325, 0.3117, 0.0982], [0.3117, 0.6511, 0.2392], [0.0982, 0.2392, 0.643]]"
+            d_R = "[[0.2153, 0.0969, 0.0982], [0.0969, 0.2097, 0.0954], [0.0982, 0.0954, 0.2121]]"
+            d_X = "[[0.6325, 0.3117, 0.2632], [0.3117, 0.6511, 0.2392], [0.2632, 0.2392, 0.643]]"
             global_basefreq = "False"
             input_type = "LineCode"
             obj_mode = "matrix"
-            rmatrix = "[0.2153 0.0936 0.0982 | 0.0936 0.2097 0.0954 | 0.0982 0.0954 0.2121]"
+            rmatrix = "[0.2153 0.0969 0.0982 | 0.0969 0.2097 0.0954 | 0.0982 0.0954 0.2121]"
             selected_object = "CONFIG_601"
-            xmatrix = "[0.6325 0.3117 0.0982 | 0.3117 0.6511 0.2392 | 0.0982 0.2392 0.643]"
+            xmatrix = "[0.6325 0.3117 0.2632 | 0.3117 0.6511 0.2392 | 0.2632 0.2392 0.643]"
         }
         [
             position = 8456, 8328
@@ -457,6 +457,7 @@ model "ieee_13bus" {
             percentNoloadloss = "0.01"
             percentRs = "[0.1, 0.1]"
             ptratio = "20"
+            regcontrol_on = "True"
             vreg = "127.5"
             winding_voltage = "2550.0"
         }
@@ -477,6 +478,7 @@ model "ieee_13bus" {
             percentNoloadloss = "0.01"
             percentRs = "[0.1, 0.1]"
             ptratio = "20"
+            regcontrol_on = "True"
             vreg = "127.5"
             winding_voltage = "2550.0"
         }
@@ -497,6 +499,7 @@ model "ieee_13bus" {
             percentNoloadloss = "0.01"
             percentRs = "[0.1, 0.1]"
             ptratio = "20"
+            regcontrol_on = "True"
             vreg = "127.5"
             winding_voltage = "2550.0"
         }
@@ -593,7 +596,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -672,7 +675,7 @@ model "ieee_13bus" {
                 i_rms_meas = "True"
                 phase_a = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -789,7 +792,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -903,7 +906,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -1071,7 +1074,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -1197,7 +1200,7 @@ model "ieee_13bus" {
             component "OpenDSS/Monitor" Monitor {
                 execution_rate = "ts"
                 freq_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_phase_inst_meas = "True"
                 v_phase_rms_meas = "True"
             }
@@ -1276,7 +1279,7 @@ model "ieee_13bus" {
                 i_rms_meas = "True"
                 phase_b = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1350,7 +1353,7 @@ model "ieee_13bus" {
                 phase_a = "False"
                 phase_c = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1413,7 +1416,7 @@ model "ieee_13bus" {
                 phase_a = "False"
                 phase_b = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1476,7 +1479,7 @@ model "ieee_13bus" {
                 phase_b = "False"
                 phase_c = "False"
                 power_meas = "True"
-                snubber_val = "1e7"
+                snubber_val = "1e5"
                 v_line_inst_meas = "True"
                 v_line_rms_meas = "True"
                 v_phase_inst_meas = "True"
@@ -1530,7 +1533,7 @@ model "ieee_13bus" {
             i_inst_meas = "True"
             i_rms_meas = "True"
             power_meas = "True"
-            snubber_val = "1e7"
+            snubber_val = "1e5"
             v_phase_inst_meas = "True"
             v_phase_rms_meas = "True"
         }

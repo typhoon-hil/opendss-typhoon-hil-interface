@@ -4,6 +4,53 @@ from ast import literal_eval
 counted_parts = []
 
 
+class _CaseInsensitiveProps:
+    """One OpenDSS element's properties, readable by key or attribute, ignoring case.
+
+    OpenDSSDirect.py 0.9 reports property names in their declared case ("BasekV",
+    "MVASC3", "PF"), while the mapping tables in this module mix cases ("basekv",
+    "MVAsc3", "pf"). OpenDSS itself treats property names case-insensitively.
+    """
+
+    def __init__(self, series):
+        self._values = {str(k).lower(): v for k, v in series.items()}
+
+    def __getitem__(self, key):
+        return self._values[str(key).lower()]
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        try:
+            return self._values[name.lower()]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __contains__(self, key):
+        return str(key).lower() in self._values
+
+
+class _CaseInsensitiveTable:
+    """Elements of one OpenDSS class, keyed by element name, ignoring case."""
+
+    def __init__(self, dataframe):
+        self._names = {}
+        self._rows = {}
+        for name, row in dataframe.iterrows():
+            self._names[str(name).lower()] = name
+            self._rows[str(name).lower()] = _CaseInsensitiveProps(row)
+
+    def __getitem__(self, name):
+        return self._rows[str(name).lower()]
+
+    def __iter__(self):
+        return iter(self._names.values())
+
+
+def _class_table(class_name):
+    return _CaseInsensitiveTable(dss.utils.class_to_dataframe(class_name))
+
+
 def cast(vals: dict) -> dict:
     """
     Take a dict of mask properties, and convert the values from strings into their proper types.
@@ -69,7 +116,7 @@ def template(obj_name: str) -> dict:
     mask_properties = {}
     properties_map = {
     }
-    obj_properties = dss.utils.class_to_dataframe(f"{prop_name}").transpose()[obj_name]
+    obj_properties = _class_table(f"{prop_name}")[obj_name]
     for prop in properties_map:
         typhoon_property = properties_map[prop]
         mask_properties[typhoon_property] = obj_properties[prop]
@@ -108,6 +155,42 @@ def bus(obj_name: str) -> dict:
     return mask_properties
 
 
+def _shunt_or_series_connection(obj_properties) -> str:
+    """
+    Connection type of a Capacitor or Reactor, as the library's tp_connection combo
+    values: "Y - Grounded", "Y", "Δ" or "In series".
+
+    OpenDSS reports: delta -> conn=delta (bus2 empty); series -> bus2 on another bus
+    (with or without node numbers, e.g. "b2" or "b2.1.2.3"); grounded wye -> bus2 on
+    the same bus with all nodes 0 ("b1.0.0.0"); floating wye -> same bus, non-zero
+    nodes ("b1.4.4.4").
+    """
+    bus_1 = str(obj_properties["bus1"])
+    bus_2 = str(obj_properties["bus2"] or "")
+    if str(obj_properties["conn"]).lower().startswith("d") or not bus_2:
+        return "Δ"
+
+    bus_1_name = bus_1.split(".")[0].lower()
+    bus_2_name, *bus_2_nodes = bus_2.split(".")
+    if bus_2_name.lower() != bus_1_name:
+        return "In series"
+    if all(int(n) == 0 for n in bus_2_nodes):
+        return "Y - Grounded"
+    return "Y"
+
+
+def _library_kv(obj_properties, tp_connection):
+    """
+    kV of a Capacitor or Reactor as the library expects it: line-to-line for any phase
+    count. OpenDSS gives a 1-phase element's kv as the voltage across it, which for a
+    non-delta connection is line-to-neutral.
+    """
+    kv = obj_properties["kv"]
+    if int(float(obj_properties["phases"])) == 1 and tp_connection != "Δ":
+        return repr(float(kv) * 3 ** 0.5)
+    return kv
+
+
 def capacitor(obj_name: str) -> dict:
     prop_name = "Capacitor"
     mask_properties = {}
@@ -118,7 +201,7 @@ def capacitor(obj_name: str) -> dict:
         "basefreq": "baseFreq",
     }
 
-    obj_properties = dss.utils.class_to_dataframe("Capacitor").transpose()[
+    obj_properties = _class_table("Capacitor")[
         "Capacitor." + obj_name
     ]
 
@@ -126,30 +209,8 @@ def capacitor(obj_name: str) -> dict:
         typhoon_property = properties_map[prop]
         mask_properties[typhoon_property] = obj_properties[prop]
 
-    #
-    # Check bus 2 for series, grounded or floating connection
-    #
-    bus_2 = obj_properties["bus2"]
-    if not bus_2:
-        # No second bus in Delta case
-        tp_connection = "Δ"
-    else:
-        bus_2_split = bus_2.split(".")
-
-        # Only the Bus name and no numbers means a Series connection
-        if len(bus_2_split) == 1:
-            tp_connection = "Series"
-
-        # There are explicit bus numbers
-        else:
-            bus_2_numbers = bus_2_split[1:]
-            # Grounded connection is all zeros
-            if all(int(n) == 0 for n in bus_2_numbers):
-                tp_connection = "Y - Grounded"
-            else:
-                tp_connection = "Y"
-
-    mask_properties["tp_connection"] = tp_connection
+    mask_properties["tp_connection"] = _shunt_or_series_connection(obj_properties)
+    mask_properties["Kv"] = _library_kv(obj_properties, mask_properties["tp_connection"])
 
     # Global base frequency checkbox
     set_global_basefrequency(mask_properties)
@@ -167,7 +228,7 @@ def reactor(obj_name: str) -> dict:
         "basefreq": "baseFreq",
     }
 
-    obj_properties = dss.utils.class_to_dataframe("Reactor").transpose()[
+    obj_properties = _class_table("Reactor")[
         "Reactor." + obj_name
     ]
 
@@ -175,30 +236,8 @@ def reactor(obj_name: str) -> dict:
         typhoon_property = properties_map[prop]
         mask_properties[typhoon_property] = obj_properties[prop]
 
-    #
-    # Check bus 2 for series, grounded or floating connection
-    #
-    bus_2 = obj_properties["bus2"]
-    if not bus_2:
-        # No second bus in Delta case
-        tp_connection = "Δ"
-    else:
-        bus_2_split = bus_2.split(".")
-
-        # Only the Bus name and no numbers means a Series connection
-        if len(bus_2_split) == 1:
-            tp_connection = "Series"
-
-        # There are explicit bus numbers
-        else:
-            bus_2_numbers = bus_2_split[1:]
-            # Grounded connection is all zeros
-            if all(int(n) == 0 for n in bus_2_numbers):
-                tp_connection = "Y - Grounded"
-            else:
-                tp_connection = "Y"
-
-    mask_properties["tp_connection"] = tp_connection
+    mask_properties["tp_connection"] = _shunt_or_series_connection(obj_properties)
+    mask_properties["Kv"] = _library_kv(obj_properties, mask_properties["tp_connection"])
 
     # Global base frequency checkbox
     set_global_basefrequency(mask_properties)
@@ -210,7 +249,7 @@ def fault(obj_name: str) -> dict:
     prop_name = "Fault"
     mask_properties = {}
     properties_map = {"R": "resistance", "bus1": "type"}
-    obj_properties = dss.utils.class_to_dataframe(f"{prop_name}").transpose()[obj_name]
+    obj_properties = _class_table(f"{prop_name}")[obj_name]
     for prop in properties_map:
         if prop == "bus1":
             legs = obj_properties["bus2"].split(".")[1:]
@@ -256,7 +295,7 @@ def generator(obj_name: str) -> dict:
         "model": "G_mod",
         "H": "H",
     }
-    obj_properties = dss.utils.generators_to_dataframe().transpose()[obj_name]
+    obj_properties = _CaseInsensitiveTable(dss.utils.generators_to_dataframe())[obj_name]
     for prop in properties_map:
         if prop == "model":
             typhoon_property = properties_map[prop]
@@ -286,7 +325,7 @@ def isource(obj_name: str) -> dict:
         "frequency": "Frequency",
         "basefreq": "baseFreq",
     }
-    obj_properties = dss.utils.class_to_dataframe(f"{prop_name}").transpose()[obj_name]
+    obj_properties = _class_table(f"{prop_name}")[obj_name]
     for prop in properties_map:
         typhoon_property = properties_map[prop]
         mask_properties[typhoon_property] = obj_properties[prop]
@@ -309,7 +348,7 @@ def line(obj_name: str) -> dict:
         "cmatrix": "cmatrix",
     }
     mask_properties["input_type"] = "Matrix"
-    obj_properties = dss.utils.class_to_dataframe("Line").transpose()[
+    obj_properties = _class_table("Line")[
         "Line." + obj_name
     ]
 
@@ -406,7 +445,7 @@ def load(obj_name: str) -> dict:
     # Unaccounted for properties:
     # Ground-connected (bool)
     # Time Series (all)
-    obj_properties = dss.utils.class_to_dataframe("Load").transpose()[
+    obj_properties = _class_table("Load")[
         "Load." + obj_name
     ]
 
@@ -422,7 +461,9 @@ def load(obj_name: str) -> dict:
                 mask_properties["pf_mode_3ph"] = "Unit"
             else:
                 sign = lambda v: abs(v) / v
-                mask_properties["pf_mode_3ph"] = {-1: "Lag", 1: "Lead"}[sign(pf)]
+                # OpenDSS convention: positive pf = lagging (inductive, kvar > 0),
+                # negative pf = leading. tse_to_opendss converts back the same way.
+                mask_properties["pf_mode_3ph"] = {1: "Lag", -1: "Lead"}[sign(pf)]
         elif prop == "conn":
             #
             # A floating Y is defined by a negative Rneut and
@@ -456,6 +497,12 @@ def load(obj_name: str) -> dict:
             # TODO: what do I do about the last value?
         else:
             mask_properties[typhoon_property] = obj_properties[prop]
+
+    # The library's Vn_3ph is line-to-line for any phase count (a grounded 1-phase load
+    # uses Vn_3ph / sqrt(3)), while OpenDSS gives a 1-phase wye load's kV line-to-neutral.
+    # tse_to_opendss divides it back.
+    if n_phases == 1 and mask_properties["tp_connection"] == "Y - Grounded":
+        mask_properties["Vn_3ph"] = repr(float(obj_properties["kV"]) * 3 ** 0.5)
 
     # Fix unsupported number of phases
     if n_phases == 2:
@@ -492,7 +539,7 @@ def storage(obj_name: str) -> dict:
         "%stored": "pct_stored",
         "pf": "pf",
     }
-    obj_properties = dss.utils.class_to_dataframe(f"{prop_name}").transpose()[obj_name]
+    obj_properties = _class_table(f"{prop_name}")[obj_name]
     for prop in properties_map:
         if prop == "State":
             typhoon_property = properties_map[prop].title()
@@ -536,7 +583,7 @@ def get_regulators(obj_name: str) -> dict:
 
     if len(shared_elems) != 3:
         phases = int(
-            dss.utils.class_to_dataframe("transformer").transpose()[
+            _class_table("transformer")[
                 "transformer." + obj_name
             ]["phases"]
         )
@@ -549,7 +596,7 @@ def get_regulators(obj_name: str) -> dict:
         return mask_properties
 
     # search for regulators
-    regulators = dss.utils.class_to_dataframe("RegControl").transpose()
+    regulators = _class_table("RegControl")
     for name in regulators:
         reg = regulators[name]
         if obj_name == reg.transformer:
@@ -563,7 +610,7 @@ def get_regulators(obj_name: str) -> dict:
     # mask_properties["phases"] = 3
     mask_properties["type_name"] = "OpenDSS/Three-Phase Transformer"
     # mask_properties['type'] = 'Transformer'
-    transformer_vals = dss.utils.class_to_dataframe("Transformer").transpose()[
+    transformer_vals = _class_table("Transformer")[
         "Transformer." + obj_name
     ]
     new_part_str = (
@@ -606,7 +653,7 @@ def transformer(obj_name: str) -> dict:
     dss.Transformers.Name(obj_name)
     if not dss.CktElement.Enabled():
         return {}
-    obj_properties = dss.utils.class_to_dataframe("Transformer").transpose()[
+    obj_properties = _class_table("Transformer")[
         "Transformer." + obj_name
     ]
     mask_properties = get_regulators(obj_name)
@@ -683,7 +730,7 @@ def vsource(obj_name: str) -> dict:
         "x1r1": "x1r1",
         "x0r0": "x0r0",
     }
-    obj_properties = dss.utils.class_to_dataframe("Vsource").transpose()[
+    obj_properties = _class_table("Vsource")[
         f"Vsource.{obj_name}"
     ]
     for prop in properties:

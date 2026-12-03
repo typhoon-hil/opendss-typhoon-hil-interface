@@ -42,6 +42,7 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
                             for tname in ["from_zero_mod", "from_theta_mod"]]
         zero_from_handle = mdl.get_item("from_zero_md", parent=comp_handle, item_type="tag")
 
+        # phases: "1" = single-phase, "3" = three-phase
         if new_value == "1":
             mdl.set_port_properties(voltage_port, term_label="VL")
             mdl.set_port_properties(current_port, term_label="IL")
@@ -137,6 +138,7 @@ def circuit_dynamics(mdl, container_handle, caller_prop_handle=None, init=False)
             [mdl.create_connection(pll_terms, tag_terms)
              for pll_terms, tag_terms in zip(pll_out_term_handles, vtags_handles+vterm_term_handles)]
             # WorkAround for the initilization
+            bus_pos_ref = mdl.get_position(pll_voltage_handle)
             bus_split = mdl.get_item("Bus Split V", parent=comp_handle)
             if bus_split:
                 bus_pos_ref = mdl.get_position(bus_split)

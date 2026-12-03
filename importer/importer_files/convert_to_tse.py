@@ -10,6 +10,25 @@ from components import (
 )
 
 
+def _make_name_unique(schematic_properties, owner, opendss_class, used_names):
+    """
+    Give each component a schematic name that no other OpenDSS object already took.
+
+    fix_name() turns an all-digit bus name such as "2" into "bus2", which can clash
+    with an element named "Bus2" (OpenDSS lower-cases names). On a clash the
+    element gets its class appended ("bus2_load"). Names are compared ignoring case.
+    The same object may be visited once per connected bus; it never clashes with itself.
+    """
+    name = schematic_properties["name"]
+    candidate = name
+    suffix = 1
+    while used_names.get(candidate.lower(), owner) != owner:
+        candidate = f"{name}_{opendss_class.lower()}" if suffix == 1 else f"{name}_{opendss_class.lower()}{suffix}"
+        suffix += 1
+    used_names[candidate.lower()] = owner
+    schematic_properties["name"] = candidate
+
+
 def create_importer_components_props() -> dict:
     """
     Keys in the importer component properties are the full name of the OpenDSS objects.
@@ -20,6 +39,10 @@ def create_importer_components_props() -> dict:
 
     importer_components_props = {}
     elements_to_remove = {}
+    # lower-case schematic name -> OpenDSS full name that owns it. "source" is reserved:
+    # "new Circuit" always creates Vsource.source, so an imported element with that
+    # name would be redefined when the model is converted back to OpenDSS.
+    used_names = {"source": "<OpenDSS circuit default source>"}
 
     # Total number of buses
     num_buses = dss.Circuit.NumBuses()
@@ -42,6 +65,7 @@ def create_importer_components_props() -> dict:
             mask_properties=bus_mask_properties,
         )
         bus_schematic_properties["type_name"] = "OpenDSS/Bus"
+        _make_name_unique(bus_schematic_properties, f"Bus.{bus_name}", "Bus", used_names)
 
         bus_prop_dict = {
             "mask_properties": bus_mask_properties,
@@ -70,6 +94,7 @@ def create_importer_components_props() -> dict:
                             mask_properties=mask_properties,
                         )
                     )
+                    _make_name_unique(schematic_properties, obj_full_name, obj_class, used_names)
                     if "type_name" in mask_properties:
                         schematic_properties['type_name'] = mask_properties.pop('type_name')
                     else:
@@ -288,7 +313,8 @@ def place_components(importer_schematic, mode):
 def convert_to_tse(dss_file_path, output_path, auto_place_mode="charge-spring"):
     print("Compiling OpenDSS model....")
     dss.Basic.AllowEditor(0)
-    comm_result = dss.run_command(f'Compile "{dss_file_path}"')
+    dss.Text.Command(f'Compile "{dss_file_path}"')
+    comm_result = dss.Text.Result()
     if comm_result:
         print(comm_result)
     else:

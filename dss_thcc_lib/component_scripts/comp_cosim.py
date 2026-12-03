@@ -10,7 +10,6 @@ def pre_compilation(mdl, mask_handle):
             type_name = mdl.get_component_type_name(item)
             if type_name == "Co-simulation Interface":
                 raise Exception("Only one Co-simulation component is supported.")
-                pass
 
     mdl.set_ns_var("dsscosim-tse_file_path", mdl.get_model_file_path())
     mdl.set_ns_var("dsscosim-dss_model_path", model_path)
@@ -50,7 +49,7 @@ def get_saved_properties(mdl, mask_handle):
             selected_interface_points = [str(selected_interface_points)]
         else:
             selected_interface_points = [str(point) for point in selected_interface_points]
-    except:
+    except Exception as e:
         selected_interface_points = [mdl.get_property_value(saved_selected_interface_points_prop)]
 
     return [position_dict, selected_interface_points]

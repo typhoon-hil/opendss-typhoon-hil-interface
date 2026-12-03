@@ -5,20 +5,7 @@ import re
 
 def load_line_parameters(mdl, container_handle):
     import os
-    #import sys
     import pathlib
-
-    # try:
-    #from tse_to_opendss.tse2tpt_base_converter import tse2tpt
-    #import tse_to_opendss
-    # except:
-        # If running from development folder instead of installed package
-        # dss_module_folder = str(pathlib.Path(__file__).parent.parent.parent.parent)
-        # if not dss_module_folder in sys.path:
-        #     sys.path.append(dss_module_folder)
-        #
-        # from tse_to_opendss.tse2tpt_base_converter import tse2tpt
-        # import tse_to_opendss
 
     import dss_thcc_lib.gui_scripts.load_object as load_obj
 
@@ -110,10 +97,22 @@ def load_line_parameters(mdl, container_handle):
             try:
                 if type(ast.literal_eval(mat)) == list:
                     matrix_props.remove(mat_name)
-            except:
+            except Exception as e:
                 pass
 
         convert_matrix_to_hil_format(mdl, container_handle, matrix_props)
+
+
+def parse_matrix_string(raw):
+    mod_mat = raw.strip(" [](){}\"\'")
+    matrix_rows = mod_mat.split("|")
+
+    dummy_matrix = "["
+    for row_number in range(len(matrix_rows) - 1):
+        dummy_matrix += f'[{matrix_rows[row_number].strip()}], '
+    dummy_matrix += f'[{matrix_rows[-1].strip()}]]'
+    dummy_matrix = re.sub(r"[\s,]+", ", ", dummy_matrix)
+    return dummy_matrix
 
 
 def convert_matrix_to_hil_format(mdl, container_handle, matrix_props):
@@ -129,17 +128,10 @@ def convert_matrix_to_hil_format(mdl, container_handle, matrix_props):
         mat_prop = mdl.prop(container_handle, mat_name)
         try:
             mat = str(mdl.get_ns_var(mdl.get_property_value(mat_prop)))
-        except:
+        except Exception as e:
             mat = str(mdl.get_property_value(mat_prop))
 
-        mod_mat = mat.strip(" [](){}\"\'")
-        matrix_rows = mod_mat.split("|")
-
-        dummy_matrix = "["
-        for row_number in range(len(matrix_rows) - 1):
-            dummy_matrix += f'[{matrix_rows[row_number].strip()}], '
-        dummy_matrix += f'[{matrix_rows[-1].strip()}]]'
-        dummy_matrix = re.sub(r"[\s,]+", ", ", dummy_matrix)
+        dummy_matrix = parse_matrix_string(mat)
         try:
             evaluated_matrix = ast.literal_eval(dummy_matrix)
 
@@ -300,10 +292,6 @@ def configure_cable(mdl, container_handle):
         if not coupling == "None":
             mdl.info("Coupling not implemented for matrix-type parameters")
 
-    mdl.set_property_value(mdl.prop(container_handle, "Length"), length)
-    mdl.set_property_value(mdl.prop(container_handle, "Len"), length)
-    mdl.set_property_value(mdl.prop(container_handle, "Fr"), basefreq)
-
 
 def compute_sequence_values(mdl, mask_handle, zseq, mode):
 
@@ -391,17 +379,10 @@ def toggle_coupling(mdl, mask_handle, created_ports):
         cmtx_prop = mdl.prop(comp_handle, "cmatrix")
         try:
             cmtx = str(mdl.get_ns_var(mdl.get_property_value(cmtx_prop)))
-        except:
+        except Exception as e:
             cmtx = str(mdl.get_property_value(cmtx_prop))
 
-        mod_mat = cmtx.strip(" [](){}\"\'")
-        matrix_rows = mod_mat.split("|")
-
-        dummy_matrix = "["
-        for row_number in range(len(matrix_rows) - 1):
-            dummy_matrix += f'[{matrix_rows[row_number].strip()}], '
-        dummy_matrix += f'[{matrix_rows[-1].strip()}]]'
-        dummy_matrix = re.sub(r"[\s,]+", ", ", dummy_matrix)
+        dummy_matrix = parse_matrix_string(cmtx)
         try:
             evaluated_matrix = ast.literal_eval(dummy_matrix)
             if not np.any(np.matrix(evaluated_matrix)):
@@ -723,30 +704,38 @@ def port_dynamics(mdl, mask_handle, caller_prop_handle=None, init=False):
     # Relocate ports
     mdl.refresh_icon(comp_handle)
     if caller_prop_handle and mdl.get_name(caller_prop_handle) == "phases":
-        if phase_num == "4":
-            mdl.set_port_properties(port_a1, terminal_position=(-32, -48))
-            mdl.set_port_properties(port_a2, terminal_position=(32, -48))
-            mdl.set_port_properties(port_b1, terminal_position=(-32, -16))
-            mdl.set_port_properties(port_b2, terminal_position=(32, -16))
-            mdl.set_port_properties(port_c1, terminal_position=(-32, 16))
-            mdl.set_port_properties(port_c2, terminal_position=(32, 16))
-            mdl.set_port_properties(port_n1, terminal_position=(-32, 48))
-            mdl.set_port_properties(port_n2, terminal_position=(32, 48))
-        elif phase_num == "3":
-            mdl.set_port_properties(port_a1, terminal_position=(-32, -32))
-            mdl.set_port_properties(port_a2, terminal_position=(32, -32))
-            mdl.set_port_properties(port_b1, terminal_position=(-32, 0))
-            mdl.set_port_properties(port_b2, terminal_position=(32, 0))
-            mdl.set_port_properties(port_c1, terminal_position=(-32, 32))
-            mdl.set_port_properties(port_c2, terminal_position=(32, 32))
-        elif phase_num == "2":
-            mdl.set_port_properties(port_a1, terminal_position=(-32, -16))
-            mdl.set_port_properties(port_a2, terminal_position=(32, -16))
-            mdl.set_port_properties(port_b1, terminal_position=(-32, 16))
-            mdl.set_port_properties(port_b2, terminal_position=(32, 16))
-        elif phase_num == "1":
-            mdl.set_port_properties(port_a1, terminal_position=(-32, 0))
-            mdl.set_port_properties(port_a2, terminal_position=(32, 0))
+        terminal_positions_by_phase = {
+            "4": {
+                port_a1: (-32, -48),
+                port_a2: (32, -48),
+                port_b1: (-32, -16),
+                port_b2: (32, -16),
+                port_c1: (-32, 16),
+                port_c2: (32, 16),
+                port_n1: (-32, 48),
+                port_n2: (32, 48),
+            },
+            "3": {
+                port_a1: (-32, -32),
+                port_a2: (32, -32),
+                port_b1: (-32, 0),
+                port_b2: (32, 0),
+                port_c1: (-32, 32),
+                port_c2: (32, 32),
+            },
+            "2": {
+                port_a1: (-32, -16),
+                port_a2: (32, -16),
+                port_b1: (-32, 16),
+                port_b2: (32, 16),
+            },
+            "1": {
+                port_a1: (-32, 0),
+                port_a2: (32, 0),
+            },
+        }
+        for port_handle, term_pos in terminal_positions_by_phase.get(phase_num, {}).items():
+            mdl.set_port_properties(port_handle, terminal_position=term_pos)
 
     return created_ports, deleted_ports
 

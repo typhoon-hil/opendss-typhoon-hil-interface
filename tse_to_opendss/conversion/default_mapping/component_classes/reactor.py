@@ -78,7 +78,10 @@ class Reactor(TwoTerminal):
             }
         )
 
-        if tse_properties['tp_connection'] == "Y-grounded" and tse_properties['phases'] == "1":
+        # The library takes line-to-line kV for any phase count (it divides by sqrt(3) for
+        # non-delta connections), but OpenDSS reads a 1-phase kv as the voltage across the
+        # element.
+        if tse_properties['phases'] == "1" and tse_properties['tp_connection'] != "Δ":
             new_format_properties[r"kv"] = str(float(new_format_properties.pop("kv")) / 3 ** 0.5)
 
         if tse_properties['tp_connection'] == "Δ":

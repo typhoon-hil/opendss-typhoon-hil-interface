@@ -2,6 +2,12 @@ from .base import *
 from ...output_functions import *
 import json
 
+
+def linecode_differences(props_a, props_b):
+    """Names of the LineCode properties whose values differ, compared numerically
+    ("[0.1 0.2 | 0.2 0.1]" equals "[0.10 0.2|0.2 0.1]"); "mode" is compared as text."""
+    return general_object_differences(props_a, props_b, text_keys=("mode",))
+
 class Line(TwoTerminal):
     """ Converted component class. """
 
@@ -116,46 +122,44 @@ class Line(TwoTerminal):
                     "mode": "matrix"
                 }
 
-            #############
+            # The model is the source of truth: the first line using a LineCode defines it for
+            # this conversion, and every other line using the same name must carry the same values.
+            registry = self.circuit.model_linecodes
+            key = tse_properties["selected_object"].upper()
+            if key in registry:
+                first_name, first_props, first_line = registry[key]
+                differences = linecode_differences(first_props, linecode_props)
+                if differences:
+                    raise Exception(
+                        f"Lines {first_line} and {self.name} both use LineCode {first_name}, but their "
+                        f"{', '.join(differences)} differ. Lines that share a LineCode must carry the same "
+                        f"per-length values (only their length and connections may differ).")
+                return
+            registry[key] = (tse_properties["selected_object"], linecode_props, self.name)
 
-            linecode_exists = False
+            from .linecode import LineCode
+
+            new_linecode = LineCode(converted_comp_type="LINECODE",
+                                    name=tse_properties["selected_object"],
+                                    circuit=self.circuit,
+                                    tse_properties=linecode_props,
+                                    tse_component=None)
+            self.created_instances_list.append(new_linecode)
+
+            # Keep the General Objects store (used by the LineCode dialog) in sync with the model
             obj_json_file = self.circuit.simulation_parameters.get("dss_data_path").joinpath("general_objects.json")
-
-            if not obj_json_file.is_file():
-                with open(obj_json_file, 'w') as f:
-                    f.write(json.dumps({"loadshapes": {}, "linecodes": {}}, indent=4))
-            with open(obj_json_file, 'r') as f:
-                general_objects = json.load(f)
-
-            saved_linecodes = general_objects.get("linecodes")
-
-            # Make sure dict search is case insensitive
-            if saved_linecodes:
-                upper_dict = {key.upper(): value
-                              for key, value in saved_linecodes.items()}
-
-                if upper_dict.get(tse_properties["selected_object"].upper()):
-                    linecode_exists = True
-
-            if not linecode_exists:
-
-                from .linecode import LineCode
-
-                new_linecode = LineCode(converted_comp_type="LINECODE",
-                                          name=tse_properties["selected_object"],
-                                          circuit=self.circuit,
-                                          tse_properties=linecode_props,
-                                          tse_component=None)
-
-                self.created_instances_list.append(new_linecode)
-
-                if not saved_linecodes:
-                    general_objects['linecodes'] = {}
-                general_objects['linecodes'].update({tse_properties["selected_object"]:
-                                                         linecode_props})
-
-                with open(obj_json_file, 'w') as f:
-                    f.write(json.dumps(general_objects, indent=4))
+            general_objects = {"loadshapes": {}, "linecodes": {}}
+            if obj_json_file.is_file():
+                with open(obj_json_file, 'r') as f:
+                    general_objects = json.load(f)
+            saved_linecodes = general_objects.get("linecodes") or {}
+            for name in [n for n in saved_linecodes if n.upper() == key]:
+                saved_linecodes.pop(name)
+            saved_linecodes[tse_properties["selected_object"]] = linecode_props
+            general_objects["linecodes"] = saved_linecodes
+            obj_json_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(obj_json_file, 'w') as f:
+                f.write(json.dumps(general_objects, indent=4))
 
     def output_line(self):
         """ Overrides parent output_line method. """

@@ -4,7 +4,7 @@ dss_file = r"c:\users\felipe\onedrive - tajfun hil d.o.o\repos\opendss\testes\co
 dss_circuit = dss.Circuit
 dss_ckt_element = dss.CktElement
 dss_bus = dss.Bus
-dss.run_command(f'Compile "{dss_file}"')
+dss.Text.Command(f'Compile "{dss_file}"')
 
 dss.Circuit.AllElementNames()
 dss_circuit.SetActiveElement('Line.coupling')

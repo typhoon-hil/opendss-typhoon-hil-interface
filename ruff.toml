@@ -1,0 +1,24 @@
+# Lint policy: only rules whose findings are almost always real bugs
+# (syntax errors + pyflakes: undefined names, duplicate dict keys, ...).
+# Run:  ruff check dss_thcc_lib tests_unit importer tests tse_to_opendss
+target-version = "py310"
+# tse2tpt_base_converter is a git submodule (another repository).
+extend-exclude = ["venv", "typhoon_package", "build", "dist", "*.egg-info", "release_zip",
+                  "tse_to_opendss/tse2tpt_base_converter"]
+
+[lint]
+select = ["E9", "F"]
+ignore = [
+    # Cosmetic findings, baselined so CI starts green. Remove an entry, run
+    # `ruff check --fix` (F401, F541) or fix by hand, then keep the rule on.
+    "F401",  # unused import
+    "F541",  # f-string without placeholders
+    "F841",  # unused local variable
+]
+
+[lint.per-file-ignores]
+# `from .report_functions import *`
+"dss_thcc_lib/extra/auto_report/*.py" = ["F403", "F405"]
+# The converter's classes use `from .base import *` and `from ...output_functions import *`
+# by design; every other check runs on it.
+"tse_to_opendss/**/*.py" = ["F403", "F405"]

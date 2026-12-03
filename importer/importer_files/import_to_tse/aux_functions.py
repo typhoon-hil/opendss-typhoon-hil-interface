@@ -1,4 +1,4 @@
-from import_to_tse.constants import *
+from import_to_tse.constants import TSE_GRID_RESOLUTION
 
 terminal_flip_dict = {
     "left": {"flip_horizontal": "right", "flip_vertical": "left", "flip_none": "left"},

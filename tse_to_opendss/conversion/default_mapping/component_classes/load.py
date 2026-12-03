@@ -151,66 +151,9 @@ class Load(TwoTerminal):
     def extra_conversion_steps(self, tse_properties, tse_component):
         """ Applies extra necessary conversion steps. """
 
-        loadshape_props = {
-            "npts": tse_properties.get("dssnpts"),
-            "useactual": tse_properties.get("useactual", "False"),
-            "interval": tse_properties.get("loadshape_int", "1")
-        }
-
-        if tse_properties.get("loadshape_from_file") == "True":
-            loadshape_from_file_path = tse_properties.get("loadshape_from_file_path")
-            headers = "yes" if tse_properties.get("loadshape_from_file_headers") == "True" else "no"
-            column = tse_properties.get("loadshape_from_file_column")
-            loadshape_props["mult"] = f"""(file='{loadshape_from_file_path}', header={headers}, col={column})"""
-        else:
-            loadshape_props["mult"] = tse_properties.get("loadshape")
-
-        #############
-
-        # Check the if the provided loadshape (loadshape_name) exists. If not, create a new loadshape object.
-        import json
-
-        loadshape_exists = False
-        obj_json_file = self.circuit.simulation_parameters.get("dss_data_path").joinpath("general_objects.json")
-
-        if not obj_json_file.is_file():
-            with open(obj_json_file, 'w') as f:
-                f.write(json.dumps({"loadshapes": {}, "linecodes": {}}, indent=4))
-        with open(obj_json_file, 'r') as f:
-            general_objects = json.load(f)
-
-        saved_loadshapes = general_objects.get("loadshapes")
-
-        # Make dict search case insensitive
-        if saved_loadshapes:
-            for key in list(saved_loadshapes.keys()):
-                saved_loadshapes[key.upper()] = saved_loadshapes.pop(key)
-
-            if saved_loadshapes.get(tse_properties["loadshape_name"].upper()):
-                loadshape_exists = True
-
-        time_series_mode = tse_properties["Pow_ref_s"] == "Time Series"
-
-        if time_series_mode and not loadshape_exists:
-
-            from .loadshape import LoadShape
-
-            new_loadshape = LoadShape(converted_comp_type="LOADSHAPE",
-                                      name=self.name + "_PROFILE",
-                                      circuit=self.circuit,
-                                      tse_properties=loadshape_props,
-                                      tse_component=None)
-
-            self.created_instances_list.append(new_loadshape)
-
-            self.new_format_properties.update({"daily": str(self.name + "_PROFILE")})
-
-            if not saved_loadshapes:
-                general_objects['loadshapes'] = {}
-            general_objects['loadshapes'].update({tse_properties[self.name + "_PROFILE"]: loadshape_props})
-
-            with open(obj_json_file, 'w') as f:
-                f.write(general_objects, indent=4)
+        # The LoadShape referenced as "daily" comes from this component's own properties
+        if tse_properties["Pow_ref_s"] == "Time Series":
+            register_model_loadshape(self, tse_properties)
 
     def output_line(self):
         """ Overrides parent output_line method. """

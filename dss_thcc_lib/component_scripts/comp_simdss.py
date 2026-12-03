@@ -3,7 +3,8 @@ import sys
 import pathlib
 import traceback
 import importlib
-pyside6_exists = importlib.find_loader("PySide6")
+import importlib.util
+pyside6_exists = importlib.util.find_spec("PySide6") is not None
 if pyside6_exists:
     from PySide6 import QtGui, QtWidgets, QtCore
     from PySide6.QtWidgets import QDialog, QFileDialog, QWidget
@@ -16,6 +17,8 @@ import re
 from math import log10, floor
 import ast
 import itertools
+
+from dss_thcc_lib.component_scripts.circuit_search import find_components
 
 
 # Append commands dialog
@@ -127,7 +130,7 @@ class AppendDialog(QDialog, Ui_Dialog):
         filter = "DSS (*.dss)"
         file_name = QtGui.QFileDialog()
         file_name.setFileMode(QFileDialog.ExistingFiles)
-        located_files = file_name.getOpenFileNames(self, "Select DSS files", "C:\Program Files\OpenDSS\Examples",
+        located_files = file_name.getOpenFileNames(self, "Select DSS files", r"C:\Program Files\OpenDSS\Examples",
                                                    filter)
 
         self.write_redirects(located_files[0])
@@ -172,9 +175,9 @@ def append_commands(mdl, mask_handle):
 def sim_with_opendss(mdl, mask_handle):
     try:
         comp_handle = mdl.get_parent(mask_handle)
-    except:
+    except Exception as e:
         mdl.info(
-            "If this SimDSS component was copied from another model, please save and reload this model or add a new SimDSS from the Library Explorer.")
+            f"If this SimDSS component was copied from another model, please save and reload this model or add a new SimDSS from the Library Explorer. ({e})")
         raise Exception()
 
     import opendssdirect as dss
@@ -216,7 +219,8 @@ def sim_with_opendss(mdl, mask_handle):
 
         if tse2tpt.start_conversion(json_file_path, tse_to_opendss, simulation_parameters=sim_parameters):
             # Compile dss model
-            comp_result = dss.utils.run_command(f'Compile "{str(dss_file)}"')
+            dss.Text.Command(f'Compile "{str(dss_file)}"')
+            comp_result = dss.Text.Result()
             mdl.info(f"Converting and solving {str(mdlfile_name)}...")
             stat_prop = mdl.prop(mask_handle, 'sim_status')
             counter_prop = mdl.prop(mask_handle, 'sim_counter')
@@ -233,8 +237,15 @@ def sim_with_opendss(mdl, mask_handle):
     except Exception as exc:
         _, _, tb = sys.exc_info()
         extracted_tb = traceback.extract_tb(tb)
-        raise type(exc)(
-            f"{exc} (File: '{extracted_tb[-1].filename}', Line: {extracted_tb[-1].lineno})")
+        location = f"(File: '{extracted_tb[-1].filename}', Line: {extracted_tb[-1].lineno})"
+        # Re-raise with the failing location appended. Some exception types (e.g. Typhoon's
+        # code-based exceptions) cannot be rebuilt from a single message; their constructor
+        # itself fails, which used to hide the real error behind a KeyError.
+        try:
+            new_exc = type(exc)(f"{exc} {location}")
+        except Exception:
+            new_exc = RuntimeError(f"{type(exc).__name__}: {exc} {location}")
+        raise new_exc from exc
 
 def run_command(mdl, mask_handle):
     import opendssdirect as dss
@@ -253,7 +264,8 @@ def run_command(mdl, mask_handle):
         dss.Text.Command(f'set Datapath = "{output_folder_path}"')
 
     dss.Basic.AllowEditor(1)
-    comm_result = dss.utils.run_command(f"{command}")
+    dss.Text.Command(f"{command}")
+    comm_result = dss.Text.Result()
     if not comm_result:
         mdl.info(f"Ran the following command: {command}.")
     else:
@@ -310,6 +322,8 @@ def command_buttons(mdl, mask_handle, prop_handle):
     elif prop_name == "show_misc":
         combo_prop_handle = mdl.prop(mask_handle, "misc")
         general_comm = ""
+    else:
+        raise ValueError(f"Unrecognized property: {prop_name!r}")
 
     subcommand = mdl.get_property_disp_value(combo_prop_handle)
     command = f"{general_comm}{subcommand}"
@@ -339,8 +353,8 @@ def report(mdl, mask_handle, mode="snap"):
         if not rep_successful[0]:
             mdl.info(rep_successful[1])
 
-    except:
-        mdl.info("Make sure to successfully run an OpenDSS simulation before printing a report.")
+    except Exception as e:
+        mdl.info(f"Make sure to successfully run an OpenDSS simulation before printing a report. ({e})")
         return
 
 
@@ -361,6 +375,9 @@ def run_stability_analysis(mdl, mask_handle):
         return
 
     debug = False
+    def log(msg):
+        if debug:
+            mdl.info(msg)
     stability_data = {}
 
     window_report = 90
@@ -399,16 +416,16 @@ def run_stability_analysis(mdl, mask_handle):
     initial_condition = []
     for switch_handle in get_all_dss_elements(mdl, comp_type=["Controlled Switch"]):
         tse_sw_elements.append(switch_handle)
-        dss_sw_elements.append(f"LINE.{mdl.get_name(switch_handle)}")
+        dss_sw_elements.append(f"LINE.{mdl.get_fqn(switch_handle).replace('.', '-')}")
         initial_condition.append(1 if mdl.get_property_value(mdl.prop(switch_handle, "initial_state")) == "on" else 0)
 
     # Get the original power flow at the Coupling Elements
-    dss.run_command(f'Compile "{dss_file}"')
+    dss.Text.Command(f'Compile "{dss_file}"')
 
     # Add switches from the Storage Components
     for storage_handle in get_all_dss_elements(mdl, comp_type=["Storage"]):
         tse_sw_elements.append(storage_handle)
-        storage_dss_name = mdl.get_fqn(storage_handle).replace(".", "_").upper()
+        storage_dss_name = dss_object_name(mdl, storage_handle)
         dss_sw_elements.append(f"LINE.{storage_dss_name}")
         initial_condition.append(0)
         # Creating the switch on the DSS model
@@ -425,11 +442,10 @@ def run_stability_analysis(mdl, mask_handle):
         line_aux_prop["r0"] = 1e-6
         line_aux_prop["x0"] = 1e-6
         line_aux_prop["c0"] = 0
-        params = [f'{param}={line_aux_prop.get(param)}' for param in line_aux_prop]
-        cmd_string = "new" + f" LINE.{storage_dss_name} " + " ".join(params)
-        mdl.info(cmd_string) if debug else None
-        dss.run_command(cmd_string)
-        dss.run_command("calcv")
+        cmd_string = build_dss_new_command("LINE", f"{storage_dss_name}", line_aux_prop)
+        log(cmd_string)
+        dss.Text.Command(cmd_string)
+        dss.Text.Command("calcv")
 
     sw_gen = [(0, 1) for _ in range(len(dss_sw_elements))]
     sw_comb = [comb for comb in itertools.product(*sw_gen)]
@@ -442,18 +458,18 @@ def run_stability_analysis(mdl, mask_handle):
             for idx, sw_element in enumerate(dss_sw_elements):
                 dss.Circuit.SetActiveElement(sw_element)
                 if comb[idx] == 0:
-                    dss.CktElement.Open(0, 0)
                     dss.CktElement.Open(1, 0)
+                    dss.CktElement.Open(2, 0)
                 elif comb[idx] == 1:
-                    dss.CktElement.Close(0, 0)
                     dss.CktElement.Close(1, 0)
+                    dss.CktElement.Close(2, 0)
             pf_results.update({comb: get_pf_results(mdl, dss)})
     else:
         sw_comb = ["no_sw"]
         stability_data.update({"switches": []})
         pf_results["no_sw"] = get_pf_results(mdl, dss)
         stability_data.update({"initial_sw_states": "no_sw"})
-    # dss.run_command(f'Compile "{dss_file}"')  # Reset the dss file
+    # dss.Text.Command(f'Compile "{dss_file}"')  # Reset the dss file
 
     # Compensation Stage (Changing DSS properties to follow the THCC approach)
     restore_names_dict = {}
@@ -477,7 +493,7 @@ def run_stability_analysis(mdl, mask_handle):
     dss_cpl_elements = []
     for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
         tse_cpl_elements.append(coupling_handle)
-        dss_cpl_elements.append(f"LINE.{mdl.get_name(coupling_handle)}")
+        dss_cpl_elements.append(f"LINE.{mdl.get_fqn(coupling_handle).replace('.', '-')}")
 
     if dss_cpl_elements:
         mdl.info("\nOpenDSS Coupling Assistance started...")
@@ -497,11 +513,11 @@ def run_stability_analysis(mdl, mask_handle):
                     for idx, sw_element in enumerate(dss_sw_elements):
                         dss.Circuit.SetActiveElement(sw_element)
                         if comb[idx] == 0:
-                            dss.CktElement.Open(0, 0)
                             dss.CktElement.Open(1, 0)
+                            dss.CktElement.Open(2, 0)
                         elif comb[idx] == 1:
-                            dss.CktElement.Close(0, 0)
                             dss.CktElement.Close(1, 0)
+                            dss.CktElement.Close(2, 0)
                     r1, r2, bus1, bus2, freq = get_zsc_impedances(mdl, mask_handle, dss, element, "matrix", ts)
                     case_data[comb] = {}
                     case_data[comb].update({"r1": r1, "r2": r2})
@@ -588,8 +604,8 @@ def run_stability_analysis(mdl, mask_handle):
                 for count, comb in enumerate(sw_comb):
                     r1_fixed = [rdss*r1_snb/(rdss + r1_snb) for rdss in stability_data[tse_name][comb].get("r1")]
                     r2_fixed = [rdss + r2_snb for rdss in stability_data[tse_name][comb].get("r2")]
-                    mdl.info(f"{r1_fixed=}") if debug else None
-                    mdl.info(f"{r2_fixed=}") if debug else None
+                    log(f"{r1_fixed=}")
+                    log(f"{r2_fixed=}")
                     stability_data[tse_name][comb].update({"r1_fixed": r1_fixed})
                     stability_data[tse_name][comb].update({"r2_fixed": r2_fixed})
                     z_ratio = [_r1/_r2 for _r1, _r2 in zip(r1_fixed, r2_fixed)]
@@ -683,7 +699,7 @@ def run_stability_analysis(mdl, mask_handle):
                         if z > 1.1:
                             cpl_stable.append(0)
                             set_snubber = True
-                        elif 0.9 < z > 1.1:
+                        elif 0.9 < z < 1.1:
                             cpl_stable.append(2)
                             set_snubber = True
                         else:
@@ -751,38 +767,20 @@ def run_stability_analysis(mdl, mask_handle):
                 report_cpl_data['topological_status_msg'] = "No"
                 stability_data[tse_name].update({"report_cpl": report_cpl_data})
 
-        mdl.info(f"- Detailed stability report saved on: {stability_data['dss_folder']}\stability_report.txt")
+        mdl.info(rf"- Detailed stability report saved on: {stability_data['dss_folder']}\stability_report.txt")
         detailed_report(mdl, stability_data)
         mdl.info(f"\nSummary Report:")
         summary_report(mdl, stability_data)
         mdl.info("-"*window_report)
         mdl.info("Stability analysis Completed.")
-        dss.run_command(f'Compile "{dss_file}"')
+        dss.Text.Command(f'Compile "{dss_file}"')
     else:
         stability_data.update({"couplings": []})
 
 
 def get_all_dss_elements(mdl, comp_type, parent_comp=None):
-
-    component_list = []
-    if parent_comp:  # Component inside a subsystem (recursive function)
-        all_components = mdl.get_items(parent_comp)
-    else:  # Top level call
-        all_components = mdl.get_items()
-
-    for comp in all_components:
-        try:
-            type_name = mdl.get_component_type_name(comp)
-            if type_name and type_name in comp_type and mdl.is_enabled(comp):
-                component_list.append(comp)
-            elif not type_name:  # Component is a subsystem
-                component_list.extend(get_all_dss_elements(mdl, [mdl.get_mask(comp)], parent_comp=comp))
-        except:
-            # Some components (such as ports and connections) cannot be used with
-            # get_component_type_name
-            pass
-    # Return the list of component handles
-    return component_list
+    """Handles of the enabled components whose type name is in comp_type, including inside subsystems."""
+    return find_components(mdl, comp_type, enabled_only=True, parent_comp=parent_comp)
 
 
 def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
@@ -791,18 +789,21 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
     scale_l = (1/ts)/(2*np.pi*freq)  # Use as "scale_l*X"
     scale_c = ts*(2*np.pi*freq)  # Use as "scale_c*Xc"
     debug = False
+    def log(msg):
+        if debug:
+            mdl.info(msg)
 
     if mode == "matrix":
 
-        dss.run_command("Solve Mode=FaultStudy")
-        dss.run_command("calcv")
+        dss.Text.Command("Solve Mode=FaultStudy")
+        dss.Text.Command("calcv")
         dss.Circuit.SetActiveElement(coupling_line)
         bus = [bus_name for bus_name in dss.CktElement.BusNames()]
         bus1 = bus[0]
         bus2 = bus[1]
 
         # I should to remove the reactors created during the compensation stage
-        dss.run_command("calcv")
+        dss.Text.Command("calcv")
         dss.Circuit.SetActiveBus(bus1.split(".")[0])
         bus1_snb_list = []
         bus2_snb_list = []
@@ -813,7 +814,7 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
                 if reactor_match.group(1).lower() == coupling_line.split(".")[-1].lower():
                     bus1_snb_list.append(connected_element)
 
-        dss.run_command("calcv")
+        dss.Text.Command("calcv")
         dss.Circuit.SetActiveBus(bus2.split(".")[0])
         pce_pde = dss.Bus.AllPCEatBus() + dss.Bus.AllPDEatBus()
         for connected_element in pce_pde:
@@ -822,13 +823,13 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
                 if reactor_match.group(1).lower() == coupling_line.split(".")[-1].lower():
                     bus2_snb_list.append(connected_element)
 
-        [dss.run_command(f"{pde}.enabled=no") for pde in bus1_snb_list]
-        [dss.run_command(f"{pde}.enabled=no") for pde in bus2_snb_list]
+        [dss.Text.Command(f"{pde}.enabled=no") for pde in bus1_snb_list]
+        [dss.Text.Command(f"{pde}.enabled=no") for pde in bus2_snb_list]
 
-        dss.run_command("Solve Mode=FaultStudy")
+        dss.Text.Command("Solve Mode=FaultStudy")
         # Thevenin Impedances
         # Bus1
-        dss.run_command("calcv")
+        dss.Text.Command("calcv")
         dss.Circuit.SetActiveBus(bus1.split(".")[0])
         dss.Bus.ZscRefresh()
         zsc_matrix = [round(elem, 6) for elem in dss.Bus.ZscMatrix()]
@@ -838,14 +839,14 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
         xsc_array = np.array(zsc_matrix[1::2])
         rsc_matrix = rsc_array.reshape(n_phases, n_phases)
         xsc_matrix = xsc_array.reshape(n_phases, n_phases)
-        mdl.info(f"{coupling_line}") if debug else None
-        mdl.info("Current Side") if debug else None
-        mdl.info(f"{rsc_matrix=}") if debug else None
-        mdl.info(f"{xsc_matrix=}") if debug else None
+        log(f"{coupling_line}")
+        log("Current Side")
+        log(f"{rsc_matrix=}")
+        log(f"{xsc_matrix=}")
         zsc1 = [float(z) for z in dss.Bus.Zsc1()]
         zsc0 = [float(z) for z in dss.Bus.Zsc0()]
-        mdl.info(f"{zsc1=}") if debug else None
-        mdl.info(f"{zsc0=}") if debug else None
+        log(f"{zsc1=}")
+        log(f"{zsc0=}")
         thil_sc = np.zeros(len(rsc_array))
         for idx in range(len(rsc_array)):
             r_aux = rsc_array[idx]
@@ -855,14 +856,14 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
             else:
                 thil_sc[idx] = r_aux + scale_c * x_aux
         thil_sc_matrix = thil_sc.reshape(n_phases, n_phases)
-        mdl.info(f"{thil_sc_matrix=}") if debug else None
+        log(f"{thil_sc_matrix=}")
         # Current sources ITM uses self impedance
         r1 = []
         for idx in range(n_phases):
             r1.append(thil_sc_matrix[idx, idx])
 
         # Bus2
-        dss.run_command("calcv")
+        dss.Text.Command("calcv")
         dss.Circuit.SetActiveBus(bus2.split(".")[0])
         dss.Bus.ZscRefresh()
         zsc_matrix = [round(elem, 6) for elem in dss.Bus.ZscMatrix()]
@@ -872,13 +873,13 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
         xsc_array = np.array(zsc_matrix[1::2])
         rsc_matrix = rsc_array.reshape(n_phases, n_phases)
         xsc_matrix = xsc_array.reshape(n_phases, n_phases)
-        mdl.info("Voltage Side") if debug else None
-        mdl.info(f"{rsc_matrix=}") if debug else None
-        mdl.info(f"{xsc_matrix=}") if debug else None
+        log("Voltage Side")
+        log(f"{rsc_matrix=}")
+        log(f"{xsc_matrix=}")
         zsc1 = [float(z) for z in dss.Bus.Zsc1()]
         zsc0 = [float(z) for z in dss.Bus.Zsc0()]
-        mdl.info(f"{zsc1=}") if debug else None
-        mdl.info(f"{zsc0=}") if debug else None
+        log(f"{zsc1=}")
+        log(f"{zsc0=}")
 
         thil_sc = np.zeros(len(rsc_array))
         for idx in range(len(rsc_array)):
@@ -889,7 +890,7 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
             else:
                 thil_sc[idx] = r_aux + scale_c * x_aux
         thil_sc_matrix = thil_sc.reshape(n_phases, n_phases)
-        mdl.info(f"{thil_sc_matrix=}") if debug else None
+        log(f"{thil_sc_matrix=}")
         # Voltage sources ITM uses kron reduction
         r2 = []
         for idx in range(n_phases):
@@ -902,34 +903,56 @@ def get_zsc_impedances(mdl, mask_handle, dss, coupling_line, mode, ts):
                           for yvec in range(n_phases) if yvec != idx]).reshape(n_phases-1, n_phases-1)
             try:
                 r2.append(k - np.dot(np.dot(l, np.linalg.inv(m)), lt)[0, 0])
-            except:
+            except Exception as e:
+                log(traceback.format_exc())
                 r2.append(0)
 
         # I should to add the reactors created during the compensation stage
-        [dss.run_command(f"{pde}.enabled=yes") for pde in bus1_snb_list]
-        [dss.run_command(f"{pde}.enabled=yes") for pde in bus2_snb_list]
+        [dss.Text.Command(f"{pde}.enabled=yes") for pde in bus1_snb_list]
+        [dss.Text.Command(f"{pde}.enabled=yes") for pde in bus2_snb_list]
         #[mdl.info(f"{pde}.enabled=yes") for pde in bus1_snb_list]
         #[mdl.info(f"{pde}.enabled=yes") for pde in bus2_snb_list]
 
-        dss.run_command("calcv")
-        dss.run_command("Solve Mode=Snap")
+        dss.Text.Command("calcv")
+        dss.Text.Command("Solve Mode=Snap")
         #mdl.info(f"[{r1[0]}, {r2[0]}]")if debug else None
-        mdl.info(f"{r1=}") if debug else None
-        mdl.info(f"{r2=}") if debug else None
+        log(f"{r1=}")
+        log(f"{r2=}")
 
     return r1, r2, bus1, bus2, freq
+
+
+def dss_object_name(mdl, comp_handle):
+    """
+    OpenDSS name that tse_to_opendss gives a TSE component (upper case).
+
+    Buses become node names from the bus component's own name, even inside a
+    subsystem. Other elements keep their name at the top level and, inside a
+    subsystem, use the FQN with "." replaced by "-" (e.g. "ZONE-COUPLING1").
+    """
+    if mdl.get_component_type_name(comp_handle) == "Bus":
+        return mdl.get_name(comp_handle).upper()
+    return mdl.get_fqn(comp_handle).replace(".", "-").upper()
+
+
+def build_dss_new_command(dss_type, name, props):
+    params = [f'{param}={props.get(param)}' for param in props]
+    return "new" + f" {dss_type}.{name} " + " ".join(params)
 
 
 def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
 
     debug = False
+    def log(msg):
+        if debug:
+            mdl.info(msg)
 
     if element_type == "Bus":
         # Add Snubbers of the Three-Phase Meters
-        mdl.info("Bus Compensation Stage...") if debug else None
+        log("Bus Compensation Stage...")
         for bus_handle in get_all_dss_elements(mdl, comp_type=["Bus"]):
-            bus_name = mdl.get_fqn(bus_handle).replace(".", "_").upper()
-            mdl.info(f"Bus: {bus_name}") if debug else None
+            bus_name = dss_object_name(mdl, bus_handle)
+            log(f"Bus: {bus_name}")
 
             if mdl.get_item("meter_3ph", parent=bus_handle):
                 snb_prop = {}
@@ -937,18 +960,17 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb_prop["phases"] = 3
                 snb_prop["R"] = 1e5
                 snb_prop["X"] = 1e-9
-                params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-                cmd_string = "new" + f" REACTOR.{bus_name}_meter_snb " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
-                dss.run_command("calcv")
+                cmd_string = build_dss_new_command("REACTOR", f"{bus_name}_meter_snb", snb_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
+                dss.Text.Command("calcv")
 
     elif element_type == "Vsource":
         # Convert to pure resistive impedance
-        mdl.info("Vsource Compensation Stage...") if debug else None
+        log("Vsource Compensation Stage...")
         for vsource_handle in get_all_dss_elements(mdl, comp_type=["Vsource"]):
-            dss_vsource_name = mdl.get_fqn(vsource_handle).replace(".", "_").upper()
-            mdl.info(f"Vsource: {dss_vsource_name}") if debug else None
+            dss_vsource_name = dss_object_name(mdl, vsource_handle)
+            log(f"Vsource: {dss_vsource_name}")
             dss.Circuit.SetActiveElement(f"VSOURCE.{dss_vsource_name}")
 
             freq = float(dss.Properties.Value("frequency"))
@@ -966,14 +988,14 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             dss.Properties.Value("R0", str(r0_new))
             dss.Properties.Value("X1", str(x1_new))
             dss.Properties.Value("X0", str(x0_new))
-            dss.run_command("calcv")
+            dss.Text.Command("calcv")
 
     elif element_type == "Line":
         # Convert to pure resistive impedance
-        mdl.info("Line Compensation Stage...") if debug else None
+        log("Line Compensation Stage...")
         for line_handle in get_all_dss_elements(mdl, comp_type=["Line"]):
-            dss_line_name = mdl.get_fqn(line_handle).replace(".", "_").upper()
-            mdl.info(f"Line: {dss_line_name}") if debug else None
+            dss_line_name = dss_object_name(mdl, line_handle)
+            log(f"Line: {dss_line_name}")
             dss.Circuit.SetActiveElement(f"LINE.{dss_line_name}")
 
             freq = float(dss.Solution.Frequency())
@@ -1004,10 +1026,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             rmatrix = np.array(rmatrix).reshape(n_phases, n_phases)
             xmatrix = np.array(xmatrix).reshape(n_phases, n_phases)
             cmatrix = np.array(cmatrix).reshape(n_phases, n_phases)
-            mdl.info(f"{rmatrix=}") if debug else None
-            mdl.info(f"{xmatrix=}") if debug else None
-            mdl.info(f"{cmatrix=}") if debug else None
-            mdl.info(f"{rmatrix_compensated=}") if debug else None
+            log(f"{rmatrix=}")
+            log(f"{xmatrix=}")
+            log(f"{cmatrix=}")
+            log(f"{rmatrix_compensated=}")
 
             # Creating the capacitors as reactors (only resistive values)
             # TODO Check how to convert mutual capacitors to the resistive branch (getting only the self value)
@@ -1022,29 +1044,27 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     snb1_prop["phases"] = 1
                     snb1_prop["R"] = req_cap
                     snb1_prop["X"] = 1e-9
-                    params = [f'{param}={snb1_prop.get(param)}' for param in snb1_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_line_name}_CAP1_snb{idx} " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_line_name}_CAP1_snb{idx}", snb1_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
 
                     snb2_prop = {}
                     snb2_prop["bus1"] = f"{bus2}.{idx}"
                     snb2_prop["phases"] = 1
                     snb2_prop["R"] = req_cap
                     snb2_prop["X"] = 1e-9
-                    params = [f'{param}={snb2_prop.get(param)}' for param in snb2_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_line_name}_CAP2_snb{idx} " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_line_name}_CAP2_snb{idx}", snb2_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
 
-                dss.run_command("calcv")
+                dss.Text.Command("calcv")
 
     elif element_type == "Load":
         # Convert to pure resistive impedance
-        mdl.info("Load Compensation Stage...") if debug else None
+        log("Load Compensation Stage...")
         for load_handle in get_all_dss_elements(mdl, comp_type=["Load"]):
-            dss_load_name = mdl.get_fqn(load_handle).replace(".", "_").upper()
-            mdl.info(f"Load: {dss_load_name}") if debug else None
+            dss_load_name = dss_object_name(mdl, load_handle)
+            log(f"Load: {dss_load_name}")
             dss.Circuit.SetActiveElement(f"LOAD.{dss_load_name}")
 
             model = int(dss.Properties.Value("model"))
@@ -1055,8 +1075,8 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             conn = dss.Properties.Value("conn")
             scale_l = (1 / ts) / (2 * np.pi * freq)  # Use as "scale_l*X"
             scale_c = ts * (2 * np.pi * freq)  # Use as "scale_c*Xc"
-            mdl.info(f"{kv=}") if debug else None
-            mdl.info(f"{kva=}") if debug else None
+            log(f"{kv=}")
+            log(f"{kva=}")
             if model in [2]:
                 # Constant Impedance
                 z_load = 1e3 * kv * kv / kva
@@ -1081,9 +1101,9 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             dss.Properties.Value("kvar", f"{0}")
             dss.Properties.Value("kW", f"{p_load/1e3}")
 
-            mdl.info(f"{dss.Properties.Value('kvar')=}") if debug else None
-            mdl.info(f"{dss.Properties.Value('kW')=}") if debug else None
-            mdl.info(f"{dss.Properties.Value('pf')=}") if debug else None
+            log(f"{dss.Properties.Value('kvar')=}")
+            log(f"{dss.Properties.Value('kW')=}")
+            log(f"{dss.Properties.Value('pf')=}")
 
             # WorkAround for Yz loads (The coupling gets 4 phases instead 3)
             load_bus = dss.Properties.Value('bus1').split(".")[0]
@@ -1108,12 +1128,11 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     snb1_prop["phases"] = 1
                     snb1_prop["R"] = r_eq
                     snb1_prop["X"] = 1e-9
-                    params = [f'{param}={snb1_prop.get(param)}' for param in snb1_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_load_name.upper()}_ph{load_ph} " + " ".join(params)
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_load_name.upper()}_ph{load_ph}", snb1_prop)
                     restore_dict[f" REACTOR.{dss_load_name.upper()}_ph{load_ph} "] = f"LOAD.{dss_load_name.upper()}"
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
 
                 snb2_prop = {}
                 snb2_prop["bus1"] = f"aux1_{load_bus}.4"
@@ -1121,11 +1140,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb2_prop["phases"] = 1
                 snb2_prop["R"] = rneut_eq
                 snb2_prop["X"] = 1e-9
-                params = [f'{param}={snb2_prop.get(param)}' for param in snb2_prop]
-                cmd_string = "new" + f" REACTOR.{dss_load_name.upper()}_ph{load_ph}_gnd " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
-                dss.run_command("calcv")
+                cmd_string = build_dss_new_command("REACTOR", f"{dss_load_name.upper()}_ph{load_ph}_gnd", snb2_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
+                dss.Text.Command("calcv")
 
             # WorkAround for delta loads (dss needs a connection to the ground to performs the matrix inversion)
             if conn == "delta":
@@ -1136,22 +1154,21 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     snb3_prop["phases"] = 1
                     snb3_prop["R"] = 1e9
                     snb3_prop["X"] = 1e-9
-                    params = [f'{param}={snb3_prop.get(param)}' for param in snb3_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_load_name.upper()}_{load_ph}_delta " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_load_name.upper()}_{load_ph}_delta", snb3_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
 
     elif element_type == "Coupling":
         # Add Snubbers to the both sides of the Coupling (Those should be removed during its stability analysis stage)
-        mdl.info("Coupling Compensation Stage...") if debug else None
+        log("Coupling Compensation Stage...")
         for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
             # Opening DSS Line
-            dss_coupling_name = mdl.get_fqn(coupling_handle).replace(".", "_").upper()
-            mdl.info(f"Coupling: {dss_coupling_name}") if debug else None
+            dss_coupling_name = dss_object_name(mdl, coupling_handle)
+            log(f"Coupling: {dss_coupling_name}")
             dss.Circuit.SetActiveElement(f"LINE.{dss_coupling_name}")
 
-            dss.CktElement.Open(0, 0)
+            dss.CktElement.Open(1, 0)
             bus1, bus2 = [bus_name.split(".")[0] for bus_name in dss.CktElement.BusNames()]
             bus1_nodes, bus2_nodes = [bus_name.split(".")[1:] for bus_name in dss.CktElement.BusNames()]
             if not mdl.get_property_value(mdl.prop(coupling_handle, "flip_status")):
@@ -1197,10 +1214,9 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb_prop["phases"] = 1
                 snb_prop["R"] = req_cside
                 snb_prop["X"] = 1e-9
-                params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-                cmd_string = "new" + f" REACTOR.{dss_coupling_name}_CSIDE_SNB{idx} " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
+                cmd_string = build_dss_new_command("REACTOR", f"{dss_coupling_name}_CSIDE_SNB{idx}", snb_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
                 restore_dict.update({f"REACTOR.{dss_coupling_name}_CSIDE_SNB{idx}": f"LINE.{dss_coupling_name}"})
             for idx in nodes_voltage_side:
                 snb_prop = {}
@@ -1208,22 +1224,21 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb_prop["phases"] = 1
                 snb_prop["R"] = req_vside
                 snb_prop["X"] = 1e-6
-                params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-                cmd_string = "new" + f" REACTOR.{dss_coupling_name}_VSIDE_SNB{idx} " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
+                cmd_string = build_dss_new_command("REACTOR", f"{dss_coupling_name}_VSIDE_SNB{idx}", snb_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
                 restore_dict.update({f"REACTOR.{dss_coupling_name}_VSIDE_SNB{idx}": f"LINE.{dss_coupling_name}"})
 
     elif element_type == "Three-Phase Transformer":
         # Flip the Transformers (to match the core side)
         # Convert the leakage impedance into transmission lines in both sides of the inverter
         # The connection of the transmission lines is according to the connection type of the transformer
-        mdl.info("Three-Phase Transformer Compensation Stage...") if debug else None
+        log("Three-Phase Transformer Compensation Stage...")
         for trf_handle in get_all_dss_elements(mdl, comp_type=["Three-Phase Transformer"]):
-            dss_trf_name = mdl.get_fqn(trf_handle).replace(".", "_").upper()
-            mdl.info(f"Transformer: {dss_trf_name}") if debug else None
+            dss_trf_name = dss_object_name(mdl, trf_handle)
+            log(f"Transformer: {dss_trf_name}")
 
-            # dss.run_command("calcv")
+            # dss.Text.Command("calcv")
             dss.Transformers.Name(dss_trf_name)
             bus1, bus2 = [bus_name for bus_name in dss.CktElement.BusNames()]
             freq = float(dss.Properties.Value("basefreq"))
@@ -1239,7 +1254,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 zbase[0] = zbase[0]*3
             if conn2 == "Δ":
                 zbase[1] = zbase[1]*3
-            mdl.info(f"{zbase=}") if debug else None
+            log(f"{zbase=}")
             xarray = [1e-2 * xval for xval in mdl.get_property_value(mdl.prop(trf_handle, "XArray"))]
             # Windings
             dss.Transformers.Xhl(1e-3)
@@ -1250,8 +1265,8 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             rw1_eq = rw1 + scale_l * xarray[0] * zbase[0]
             rw1_rneut = float(dss.Properties.Value("Rneut"))
             rw1_xneut = float(dss.Properties.Value("Xneut"))
-            mdl.info(f"{rw1=}") if debug else None
-            mdl.info(f"{rw1_eq=}") if debug else None
+            log(f"{rw1=}")
+            log(f"{rw1_eq=}")
             dss.Transformers.R(100 * rw1_eq / zbase[0])
 
             dss.Transformers.Wdg(2)
@@ -1260,23 +1275,23 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             rw2_rneut = float(dss.Properties.Value("Rneut"))
             rw2_xneut = float(dss.Properties.Value("Xneut"))
             dss.Transformers.R(100 * rw2_eq / zbase[1])
-            mdl.info(f"{rw2=}") if debug else None
-            mdl.info(f"{rw2_eq=}") if debug else None
-            dss.run_command("calcv")
+            log(f"{rw2=}")
+            log(f"{rw2_eq=}")
+            dss.Text.Command("calcv")
 
             noloadloss = 1e-2 * float(dss.Properties.Value("%noloadloss"))
             imag = 1e-2 * float(dss.Properties.Value("%imag"))
 
             # Compensation Stage
             dss.Transformers.Name(dss_trf_name)
-            mdl.info(f"{dss.CktElement.Name()}") if debug else None
+            log(f"{dss.CktElement.Name()}")
             dss.Transformers.Wdg(1)
             dss.Properties.Value("bus", f"isolated{bus1}")
             dss.Transformers.Wdg(2)
             dss.Properties.Value("bus", f"isolated{bus2}")
             # dss.CktElement.Enabled(False)  # Maybe DSS Bug. Disabled PD Elements are shown in allPDEElements function
-            dss.CktElement.Open(0, 0)
             dss.CktElement.Open(1, 0)
+            dss.CktElement.Open(2, 0)
 
             bus1 = bus1.split('.')[0]
             bus2 = bus2.split('.')[0]
@@ -1316,7 +1331,7 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
 
                 rcore = rloss * rmag / (rloss + rmag)
                 core_loss = 100*(zbase[1]/rcore)
-                mdl.info(f"{core_loss=}") if debug else None
+                log(f"{core_loss=}")
 
             for idx in range(3):
                 trafo_prop = {}
@@ -1329,11 +1344,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 trafo_prop["%imag"] = "0"
                 trafo_prop["phases"] = "1"
                 trafo_prop["ppm_antifloat"] = "0.005"
-                params = [f'{param}={trafo_prop.get(param)}' for param in trafo_prop]
-                cmd_string = "new" + f" TRANSFORMER.{dss_trf_name}_{trf_names[idx]} " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
-                dss.run_command("calcv")
+                cmd_string = build_dss_new_command("TRANSFORMER", f"{dss_trf_name}_{trf_names[idx]}", trafo_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
+                dss.Text.Command("calcv")
                 dss.Transformers.Wdg(1)
                 dss.Properties.Value("Rneut", "-1")
                 dss.Properties.Value("Xneut", "0")
@@ -1349,11 +1363,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     line_pri_prop["rmatrix"] = pri_rmatrix
                     line_pri_prop["xmatrix"] = xmatrix
                     line_pri_prop["cmatrix"] = cmatrix
-                    params = [f'{param}={line_pri_prop.get(param)}' for param in line_pri_prop]
-                    cmd_string = "new" + f" LINE.{dss_trf_name}_{trf_names[idx]}_pricomp " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("LINE", f"{dss_trf_name}_{trf_names[idx]}_pricomp", line_pri_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
                     restore_dict[
                         f"LINE.{dss_trf_name.upper()}_{trf_names[idx].upper()}_PRICOMP"] = f"TRANSFORMER.{dss_trf_name.upper()}"
                 else:
@@ -1363,11 +1376,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     line_pri_prop["phases"] = 1
                     line_pri_prop["R"] = rw1_eq
                     line_pri_prop["X"] = 1e-6
-                    params = [f'{param}={line_pri_prop.get(param)}' for param in line_pri_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_trf_name}_{trf_names[idx]}_pricomp " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_trf_name}_{trf_names[idx]}_pricomp", line_pri_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
                     restore_dict[f"REACTOR.{dss_trf_name.upper()}_{trf_names[idx].upper()}_PRICOMP"] = f"TRANSFORMER.{dss_trf_name.upper()}"
 
                     line_pri_neutral_prop = {}
@@ -1376,11 +1388,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     line_pri_neutral_prop["phases"] = 1
                     line_pri_neutral_prop["R"] = 1e-6
                     line_pri_neutral_prop["X"] = 1e-6
-                    params = [f'{param}={line_pri_neutral_prop.get(param)}' for param in line_pri_neutral_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_trf_name}_{trf_names[idx]}_prineutr " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_trf_name}_{trf_names[idx]}_prineutr", line_pri_neutral_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
 
                 if conn2 == "Δ":
                     line_sec_prop = {}
@@ -1390,11 +1401,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     line_sec_prop["rmatrix"] = sec_rmatrix
                     line_sec_prop["xmatrix"] = xmatrix
                     line_sec_prop["cmatrix"] = cmatrix
-                    params = [f'{param}={line_sec_prop.get(param)}' for param in line_sec_prop]
-                    cmd_string = "new" + f" LINE.{dss_trf_name}_{trf_names[idx]}_seccomp " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("LINE", f"{dss_trf_name}_{trf_names[idx]}_seccomp", line_sec_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
                     restore_dict[
                         f"LINE.{dss_trf_name.upper()}_{trf_names[idx].upper()}_SECCOMP"] = f"TRANSFORMER.{dss_trf_name.upper()}"
                 else:
@@ -1404,11 +1414,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     line_sec_prop["phases"] = 1
                     line_sec_prop["R"] = rw2_eq
                     line_sec_prop["X"] = 1e-6
-                    params = [f'{param}={line_sec_prop.get(param)}' for param in line_sec_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_trf_name}_{trf_names[idx]}_seccomp " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_trf_name}_{trf_names[idx]}_seccomp", line_sec_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
                     restore_dict[f"REACTOR.{dss_trf_name.upper()}_{trf_names[idx].upper()}_SECCOMP"] = f"TRANSFORMER.{dss_trf_name.upper()}"
 
                     line_sec_neutral_prop = {}
@@ -1417,11 +1426,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                     line_sec_neutral_prop["phases"] = 1
                     line_sec_neutral_prop["R"] = 1e-6
                     line_sec_neutral_prop["X"] = 1e-6
-                    params = [f'{param}={line_sec_neutral_prop.get(param)}' for param in line_sec_neutral_prop]
-                    cmd_string = "new" + f" REACTOR.{dss_trf_name}_{trf_names[idx]}_secneutr " + " ".join(params)
-                    mdl.info(cmd_string) if debug else None
-                    dss.run_command(cmd_string)
-                    dss.run_command("calcv")
+                    cmd_string = build_dss_new_command("REACTOR", f"{dss_trf_name}_{trf_names[idx]}_secneutr", line_sec_neutral_prop)
+                    log(cmd_string)
+                    dss.Text.Command(cmd_string)
+                    dss.Text.Command("calcv")
 
             if conn1 != "Δ":
                 if rw1_rneut != -1:
@@ -1438,11 +1446,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb1_prop["phases"] = 1
                 snb1_prop["R"] = rw1_neut_eq
                 snb1_prop["X"] = 1e-9
-                params = [f'{param}={snb1_prop.get(param)}' for param in snb1_prop]
-                cmd_string = "new" + f" REACTOR.{dss_trf_name.upper()}_zn1 " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
-                dss.run_command("calcv")
+                cmd_string = build_dss_new_command("REACTOR", f"{dss_trf_name.upper()}_zn1", snb1_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
+                dss.Text.Command("calcv")
 
             if conn2 != "Δ":
 
@@ -1460,15 +1467,14 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb2_prop["phases"] = 1
                 snb2_prop["R"] = rw2_neut_eq
                 snb2_prop["X"] = 1e-9
-                params = [f'{param}={snb2_prop.get(param)}' for param in snb2_prop]
-                cmd_string = "new" + f" REACTOR.{dss_trf_name.upper()}_zn2 " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
-                dss.run_command("calcv")
+                cmd_string = build_dss_new_command("REACTOR", f"{dss_trf_name.upper()}_zn2", snb2_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
+                dss.Text.Command("calcv")
 
     elif element_type in ["Manual Switch", "Controlled Switch"]:
         for swt_handle in get_all_dss_elements(mdl, comp_type=["Manual Switch", "Controlled Switch"]):
-            dss_swt_name = mdl.get_fqn(swt_handle).replace(".", "_").upper()
+            dss_swt_name = dss_object_name(mdl, swt_handle)
             dss.Circuit.SetActiveElement(f"LINE.{dss_swt_name}")
             dss.Lines.C1(0)
             dss.Lines.C0(0)
@@ -1476,15 +1482,15 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             dss.Lines.X1(1e-3)
             dss.Lines.R0(1e-3)
             dss.Lines.R1(1e-3)
-            dss.run_command("calcv")
+            dss.Text.Command("calcv")
             restore_dict.update({f"LINE.{dss_swt_name.upper()}": f"SWITCH.{dss_swt_name.upper()}"})
 
     elif element_type == "Storage":
         # Disable the Storage and create Three Reactors (L and C filter branches, and meter snubbers)
-        mdl.info("Storage Compensation Stage...") if debug else None
+        log("Storage Compensation Stage...")
         for storage_handle in get_all_dss_elements(mdl, comp_type=["Storage"]):
-            dss_storage_name = mdl.get_fqn(storage_handle).replace(".", "_").upper()
-            mdl.info(f"Storage: {dss_storage_name}") if debug else None
+            dss_storage_name = dss_object_name(mdl, storage_handle)
+            log(f"Storage: {dss_storage_name}")
             dss.Circuit.SetActiveElement(f"STORAGE.{dss_storage_name}")
 
             storage_bus = "".join(dss.Properties.Value("bus1").split("aux_")[1:])
@@ -1501,11 +1507,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             snb_prop["phases"] = 3
             snb_prop["R"] = req_cap
             snb_prop["X"] = 1e-9
-            params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-            cmd_string = "new" + f" REACTOR.{dss_storage_name}_cf " + " ".join(params)
-            mdl.info(cmd_string) if debug else None
-            dss.run_command(cmd_string)
-            dss.run_command("calcv")
+            cmd_string = build_dss_new_command("REACTOR", f"{dss_storage_name}_cf", snb_prop)
+            log(cmd_string)
+            dss.Text.Command(cmd_string)
+            dss.Text.Command("calcv")
 
             # Inductive Filter (connected after the contactor) - Without the ground
             inv_r = mdl.get_property_value(mdl.prop(storage_handle, "inv_r"))
@@ -1517,11 +1522,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             snb_prop["phases"] = 3
             snb_prop["R"] = req_ind
             snb_prop["X"] = 1e-9
-            params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-            cmd_string = "new" + f" REACTOR.{dss_storage_name}_lf " + " ".join(params)
-            mdl.info(cmd_string) if debug else None
-            dss.run_command(cmd_string)
-            dss.run_command("calcv")
+            cmd_string = build_dss_new_command("REACTOR", f"{dss_storage_name}_lf", snb_prop)
+            log(cmd_string)
+            dss.Text.Command(cmd_string)
+            dss.Text.Command("calcv")
 
             # Meter Filter (connected before the contactor) - Grounded
             meter_handle = mdl.get_item("Three-phase Meter1", parent=storage_handle)
@@ -1532,18 +1536,17 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
                 snb_prop["phases"] = 3
                 snb_prop["R"] = snb_r
                 snb_prop["X"] = 1e-9
-                params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-                cmd_string = "new" + f" REACTOR.{dss_storage_name}_meter " + " ".join(params)
-                mdl.info(cmd_string) if debug else None
-                dss.run_command(cmd_string)
-                dss.run_command("calcv")
+                cmd_string = build_dss_new_command("REACTOR", f"{dss_storage_name}_meter", snb_prop)
+                log(cmd_string)
+                dss.Text.Command(cmd_string)
+                dss.Text.Command("calcv")
 
     elif element_type == "Generator":
         # Disable the Generator and create One Reactor (Generator Impedance)
-        mdl.info("Generator Compensation Stage...") if debug else None
+        log("Generator Compensation Stage...")
         for generator_handle in get_all_dss_elements(mdl, comp_type=["Generator"]):
-            dss_generator_name = mdl.get_fqn(generator_handle).replace(".", "_").upper()
-            mdl.info(f"Generator: {dss_generator_name}") if debug else None
+            dss_generator_name = dss_object_name(mdl, generator_handle)
+            log(f"Generator: {dss_generator_name}")
             dss.Circuit.SetActiveElement(f"GENERATOR.{dss_generator_name}")
             generator_bus = dss.Properties.Value("bus1").split(".")[0]
 
@@ -1573,35 +1576,34 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             snb_prop["phases"] = 3
             snb_prop["R"] = req_gen
             snb_prop["X"] = 1e-9
-            params = [f'{param}={snb_prop.get(param)}' for param in snb_prop]
-            cmd_string = "new" + f" REACTOR.{dss_generator_name}_z " + " ".join(params)
-            mdl.info(cmd_string) if debug else None
-            dss.run_command(cmd_string)
-            dss.run_command("calcv")
+            cmd_string = build_dss_new_command("REACTOR", f"{dss_generator_name}_z", snb_prop)
+            log(cmd_string)
+            dss.Text.Command(cmd_string)
+            dss.Text.Command("calcv")
 
     elif element_type == "Fault":
-        mdl.info("Fault Compensation Stage...") if debug else None
+        log("Fault Compensation Stage...")
         fault_elements = get_all_dss_elements(mdl, comp_type=["Fault"])
         if fault_elements:
             mdl.info("The current version of the MPA doesn't support Fault elements."
                      "The results might not be trustable.")
 
     elif element_type == "VSConverter":
-        mdl.info("VSConverter Compensation Stage...") if debug else None
+        log("VSConverter Compensation Stage...")
         fault_elements = get_all_dss_elements(mdl, comp_type=["VSConverter"])
         if fault_elements:
             mdl.info("The current version of the MPA doesn't support VSConverter elements."
                      "The results might not be trustable.")
 
     elif element_type == "Isource":
-        mdl.info("Isource Compensation Stage...") if debug else None
+        log("Isource Compensation Stage...")
         fault_elements = get_all_dss_elements(mdl, comp_type=["Isource"])
         if fault_elements:
             mdl.info("The current version of the MPA doesn't support Isource elements."
                      "The results might not be trustable.")
 
     elif element_type == "Single-Phase Transformer":
-        mdl.info("Single-Phase Transformer Compensation Stage...") if debug else None
+        log("Single-Phase Transformer Compensation Stage...")
         fault_elements = get_all_dss_elements(mdl, comp_type=["Single-Phase Transformer"])
         if fault_elements:
             mdl.info("The current version of the MPA doesn't support Single-Phase Transformer elements."
@@ -1609,10 +1611,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
 
     elif element_type == "PV System":
         # Disable the Generator and create One Reactor (Generator Impedance)
-        mdl.info("PVSystem Compensation Stage...") if debug else None
+        log("PVSystem Compensation Stage...")
         for pv_handle in get_all_dss_elements(mdl, comp_type=["PV System"]):
-            dss_pv_name = mdl.get_fqn(pv_handle).replace(".", "_").upper()
-            mdl.info(f"PVSystem: {pv_handle}") if debug else None
+            dss_pv_name = dss_object_name(mdl, pv_handle)
+            log(f"PVSystem: {pv_handle}")
             dss.Circuit.SetActiveElement(f"PVSYSTEM.{dss_pv_name}")
             pv_bus = dss.Properties.Value("bus1")
             pv_phases = int(dss.Properties.Value("phases"))
@@ -1665,11 +1667,10 @@ def dss_to_thcc_compensation(mdl, dss, element_type, ts, restore_dict):
             pv_req_prop["phases"] = pv_phases
             pv_req_prop["R"] = r_pv
             pv_req_prop["X"] = 1e-9
-            params = [f'{param}={pv_req_prop.get(param)}' for param in pv_req_prop]
-            cmd_string = "new" + f" REACTOR.{dss_pv_name}_eq " + " ".join(params)
-            mdl.info(cmd_string) if debug else None
-            dss.run_command(cmd_string)
-            dss.run_command("calcv")
+            cmd_string = build_dss_new_command("REACTOR", f"{dss_pv_name}_eq", pv_req_prop)
+            log(cmd_string)
+            dss.Text.Command(cmd_string)
+            dss.Text.Command("calcv")
             restore_dict[f"REACTOR.{dss_pv_name.upper()}_EQ"] = f"PVSystem.{dss_pv_name.upper()}"
 
             #mdl.info(f"{dss.CktElement.AllPropertyNames()=}")
@@ -1710,12 +1711,12 @@ def get_pf_results(mdl, dss):
     pf_results = {}
     tse_cpl_elements = []
     dss_cpl_elements = []
-    for coupling_handle in get_all_dss_elements(mdl, comp_type="Coupling"):
+    for coupling_handle in get_all_dss_elements(mdl, comp_type=["Coupling"]):
         tse_cpl_elements.append(coupling_handle)
-        dss_cpl_elements.append(f"LINE.{mdl.get_name(coupling_handle)}")
+        dss_cpl_elements.append(f"LINE.{mdl.get_fqn(coupling_handle).replace('.', '-')}")
 
-    dss.run_command("Calcv")
-    dss.run_command("Solve Mode=Snap")
+    dss.Text.Command("Calcv")
+    dss.Text.Command("Solve Mode=Snap")
 
     if dss_cpl_elements:
         for idx_el, element in enumerate(dss_cpl_elements):
@@ -1748,7 +1749,7 @@ def format_report_line(original_string, new_string, ini_pos, sub_item=False):
 def detailed_report(mdl, stability_data):
 
     window_report = 120
-    file_name = f"{stability_data['dss_folder']}\stability_report.txt"
+    file_name = rf"{stability_data['dss_folder']}\stability_report.txt"
 
     with open(file_name, mode="w", encoding="utf-8") as file:
         file.write(f"Stability Report for {stability_data.get('mdlfile_name')}\n")
@@ -1926,14 +1927,14 @@ def summary_report(mdl, stability_data):
 def check_topological_conflicts(mdl, dss, cpl_handle, restore_names_dict):
 
     cpl_mode = mdl.get_property_value(mdl.prop(cpl_handle, "auto_mode"))
-    cpl_name = mdl.get_fqn(cpl_handle).replace(".", "_").upper()
+    cpl_name = dss_object_name(mdl, cpl_handle)
     dss.Circuit.SetActiveElement(f"LINE.{cpl_name}")
 
     dss_tse_dict_handles = {}
     supported_components = ["Bus", "Line", "Generator", "Vsource", "Capacitor Bank",
                             "Three-Phase Transformer", "Single-Phase Transformer", "PV System"]
     for comp_handle in get_all_dss_elements(mdl, comp_type=supported_components):
-        comp_name = mdl.get_fqn(comp_handle).replace(".", "_").upper()
+        comp_name = dss_object_name(mdl, comp_handle)
         dss_tse_dict_handles.update({f"{comp_name}": comp_handle})
 
     cs_bus = [dss.Properties.Value("bus1").upper().split(".")[0]]

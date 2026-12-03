@@ -74,7 +74,7 @@ def enable_disable_grounds(mdl, mask_handle, num_windings):
         mdl.enable_property(tp_prim_prop)
 
 
-def update_neutrals(mdl, mask_handle, trafo_handle, created_ports):
+def update_neutrals(mdl, mask_handle, created_ports):
     comp_handle = mdl.get_parent(mask_handle)
     num_windings = int(mdl.get_property_disp_value(mdl.prop(mask_handle, "num_windings")))
     trafo_handle = mdl.get_item("T1", parent=comp_handle)
@@ -88,7 +88,7 @@ def update_neutrals(mdl, mask_handle, trafo_handle, created_ports):
         conn_prop = mdl.prop(mask_handle, conn_dict[idx] + "_conn")
         tp_conn = mdl.get_property_disp_value(conn_prop)
 
-        if tp_conn == "Y" or tp_conn == "Y - Grounded" and created_ports:
+        if (tp_conn == "Y" or tp_conn == "Y - Grounded") and created_ports:
             if idx == 0:
                 new_port_n = created_ports.get("N1")
 
@@ -414,8 +414,19 @@ def update_subsystem_components(mdl, mask_handle, created_ports):
         new_port = created_ports.get(port_names[idx - 1])
         mdl.create_connection(new_tag, new_port)
 
-    update_neutrals(mdl, mask_handle, trafo_handle, created_ports)
+    update_neutrals(mdl, mask_handle, created_ports)
     vreg_connection(mdl, mask_handle)
+
+
+def set_tags(mdl, comp_handle, names, values):
+    """Set the 'value' tag property for each tag in `names` from the parallel
+    `values` list, skipping any tag that doesn't exist. Pure extraction of a
+    loop repeated 4x (and again under regcontrol_on) in vreg_connection().
+    """
+    for idx, tag in enumerate(names):
+        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
+        if this_tag:
+            mdl.set_tag_properties(this_tag, value=values[idx], scope='local')
 
 
 def vreg_connection(mdl, mask_handle):
@@ -431,22 +442,10 @@ def vreg_connection(mdl, mask_handle):
 
     place_voltage_regulator(mdl, mask_handle, False)
 
-    for idx, tag in enumerate(left_reg_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value="not_used", scope='local')
-    for idx, tag in enumerate(right_reg_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value="not_used", scope='local')
-    for idx, tag in enumerate(trafo_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
-    for idx, tag in enumerate(port_tag_names):
-        this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-        if this_tag:
-            mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
+    set_tags(mdl, comp_handle, left_reg_tag_names, ["not_used"] * len(left_reg_tag_names))
+    set_tags(mdl, comp_handle, right_reg_tag_names, ["not_used"] * len(right_reg_tag_names))
+    set_tags(mdl, comp_handle, trafo_tag_names, trafo_labels)
+    set_tags(mdl, comp_handle, port_tag_names, trafo_labels)
 
     regcontrol_on = mdl.get_property_value(mdl.prop(mask_handle, "regcontrol_on"))
 
@@ -462,22 +461,10 @@ def vreg_connection(mdl, mask_handle):
         trafo_labels = [f"TA_{n_ctrl}", f"TB_{n_ctrl}", f"TC_{n_ctrl}"]
         port_labels = [f"Reg_A2", f"Reg_B2", f"Reg_C2"]
 
-        for idx, tag in enumerate(left_reg_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
-        for idx, tag in enumerate(right_reg_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=port_labels[idx], scope='local')
-        for idx, tag in enumerate(trafo_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=trafo_labels[idx], scope='local')
-        for idx, tag in enumerate(port_tag_names):
-            this_tag = mdl.get_item(tag, parent=comp_handle, item_type="tag")
-            if this_tag:
-                mdl.set_tag_properties(this_tag, value=port_labels[idx], scope='local')
+        set_tags(mdl, comp_handle, left_reg_tag_names, trafo_labels)
+        set_tags(mdl, comp_handle, right_reg_tag_names, port_labels)
+        set_tags(mdl, comp_handle, trafo_tag_names, trafo_labels)
+        set_tags(mdl, comp_handle, port_tag_names, port_labels)
 
 
 def update_regctrl_combo(mdl, mask_handle):
@@ -553,11 +540,11 @@ def convert_all_properties(mdl, mask_handle, prop_names=None):
                     r_prop = mdl.prop(trafo_inner, "R" + str(num))
                     a = kvs[0] / kvs[num - 1]
                     base_r = kvs[0] * kvs[0] / kvas[0] * 1000
-                    ''' Account for winding type '''
+                    # Account for winding type
                     conn = 'prim_conn' if num == 1 else f'sec{num - 1}_conn'
                     yd = mdl.get_property_value(mdl.prop(comp_handle, conn))
                     factor = 1 if yd in ('Y', 'Y - Grounded') else 3
-                    ''' ------------------------ '''
+                    # ------------------------
                     converted_value = factor * (
                             base_r / 100 * prop_value[num - 1]) / a ** 2
                     # if regcontrol_on:
@@ -574,10 +561,10 @@ def convert_all_properties(mdl, mask_handle, prop_names=None):
                 base_p = kvas[0] * 1000
                 if prop_name == "percentNoloadloss":
                     try:
-                        ''' Account for winding type '''
+                        # Account for winding type
                         yd = mdl.get_property_value(mdl.prop(comp_handle, 'prim_conn'))
                         factor = 1 if yd in ('Y', 'Y - Grounded') else 3
-                        ''' ------------------------ '''
+                        # ------------------------
                         converted_value = factor * ((base_v * base_v) / base_p) / (
                                 prop_value / 100)  # baseV*baseV/(baseP*prop_value/100)
                         # if converted_value >= 0.99e5:
@@ -587,10 +574,10 @@ def convert_all_properties(mdl, mask_handle, prop_names=None):
                     rm_prop = mdl.prop(trafo_inner, "Rm")
                     mdl.set_property_value(rm_prop, converted_value)
                 elif prop_name == "percentimag":
-                    ''' Account for winding type '''
+                    # Account for winding type
                     yd = mdl.get_property_value(mdl.prop(comp_handle, 'prim_conn'))
                     factor = 1 if yd in ('Y', 'Y - Grounded') else 3
-                    ''' ------------------------ '''
+                    # ------------------------
                     base_i = base_p / base_v
                     lm_prop = mdl.prop(trafo_inner, "Lm")
                     basefreq = mdl.get_property_value(mdl.prop(mask_handle, "baseFreq"))
@@ -613,11 +600,11 @@ def convert_all_properties(mdl, mask_handle, prop_names=None):
                 for num in range(1, num_windings + 1):
                     base_prim = kvs[0] * kvs[0] / kvas[0] * 1000
 
-                    ''' Account for winding type '''
+                    # Account for winding type
                     conn = 'prim_conn' if num == 1 else f'sec{num - 1}_conn'
                     yd = mdl.get_property_value(mdl.prop(comp_handle, conn))
                     factor = 1 if yd in ('Y', 'Y - Grounded') else 3
-                    ''' ------------------------ '''
+                    # ------------------------
 
                     a = kvs[0] / kvs[num - 1]
                     ind = factor * reactances_pct[num - 1] * base_prim / 100 / 2 / np.pi / basefreq / a ** 2
@@ -670,16 +657,16 @@ def set_autotrafo_properties(mdl, mask_handle):
                 mdl.set_property_value(at_prop, float(t_prop_value / 1000))
 
 
-'''**********************************************************************
-Function to manages the combobox to select the type of connection
-It enables or disable the *_conn combobox according to the number
-of windings of the transformer.
-For instance, if the user selects num_windings == 3, the "sec3_conn"
-combobox will be disabled because we don't have the fourth winding.
-
-The Ground Impedance Rneut and Xneut fields are enabled if the
-corresponding tp_conn is "Y - Grounded", otherwise they are disabled.
-**********************************************************************'''
+# **********************************************************************
+# Function to manages the combobox to select the type of connection
+# It enables or disable the *_conn combobox according to the number
+# of windings of the transformer.
+# For instance, if the user selects num_windings == 3, the "sec3_conn"
+# combobox will be disabled because we don't have the fourth winding.
+#
+# The Ground Impedance Rneut and Xneut fields are enabled if the
+# corresponding tp_conn is "Y - Grounded", otherwise they are disabled.
+# **********************************************************************
 
 
 def enable_disable_conn(mdl, mask_handle):
@@ -862,20 +849,20 @@ def calculate_winding_voltage(mdl, mask_handle):
 
         try:
             vreg = float(vreg)
-        except:
+        except Exception as e:
             try:
                 vreg = float(mdl.get_ns_var(vreg))
-            except:
+            except Exception as e:
                 mdl.set_property_disp_value(winding_voltage_prop,
                                             f"Variable {vreg} is invalid (make sure to compile once)")
                 return
 
         try:
             ptratio = float(ptratio)
-        except:
+        except Exception as e:
             try:
                 ptratio = float(mdl.get_ns_var(ptratio))
-            except:
+            except Exception as e:
                 mdl.set_property_disp_value(winding_voltage_prop,
                                             f"Variable {ptratio} is invalid (make sure to compile once)")
                 return

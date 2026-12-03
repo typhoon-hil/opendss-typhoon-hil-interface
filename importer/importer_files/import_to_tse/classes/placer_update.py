@@ -2,7 +2,7 @@ from typing import Any, TypeAlias, Callable, Generator
 import numpy as np
 from dataclasses import dataclass
 from itertools import accumulate
-from import_to_tse.classes.base import *
+from import_to_tse.classes.base import Component, Junction, Schematic, Terminal
 from import_to_tse.constants import CANVAS_CENTER, TSE_GRID_RESOLUTION
 from typhoon.api.schematic_editor import SchematicAPI
 from enum import Flag

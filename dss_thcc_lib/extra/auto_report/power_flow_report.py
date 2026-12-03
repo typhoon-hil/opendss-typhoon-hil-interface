@@ -32,7 +32,6 @@ def dss_data_build(dss_data_dict):
                                 "PF": [],
                                 "powers": [],
                                 "losses": [],
-                                "phases": []
                                 }
 
                     # Get the name

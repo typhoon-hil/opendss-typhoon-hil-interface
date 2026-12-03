@@ -5,17 +5,23 @@ def update_inner_property(mdl, mask_handle, prop_name, new_value):
     mdl.set_property_value(inner_prop, new_value)
 
 
+def phase_list(num_phases):
+    """Return the phase-name list (e.g. ["A"], ["A", "B"], ["A", "B", "C"]) used for a given number of phases."""
+    return ["A", "B", "C"][0:int(num_phases)]
+
+
 def mask_dialog_dynamics(mdl, mask_handle, caller_prop_handle=None, init=False):
-    prop_name = mdl.get_name(caller_prop_handle)
-    new_value = mdl.get_property_disp_value(caller_prop_handle)
+    if caller_prop_handle:
+        prop_name = mdl.get_name(caller_prop_handle)
+        new_value = mdl.get_property_disp_value(caller_prop_handle)
 
-    if prop_name == "enable_fb_out":
-        fb_out_type = mdl.prop(mask_handle, "fb_out_type")
+        if prop_name == "enable_fb_out":
+            fb_out_type = mdl.prop(mask_handle, "fb_out_type")
 
-        if new_value == "True":
-            mdl.show_property(fb_out_type)
-        else:
-            mdl.hide_property(fb_out_type)
+            if new_value == "True":
+                mdl.show_property(fb_out_type)
+            else:
+                mdl.hide_property(fb_out_type)
 
 
 def port_dynamics(mdl, mask_handle, caller_prop_handle=None, init=False):
@@ -24,9 +30,10 @@ def port_dynamics(mdl, mask_handle, caller_prop_handle=None, init=False):
     created_ports = {}
 
     num_phases = mdl.get_property_value(mdl.prop(comp_handle, "phases"))
-    if num_phases == "1":
+    used_phases = phase_list(num_phases)
+    if len(used_phases) == 1:
         y_pos = -16
-    elif num_phases == "2":
+    elif len(used_phases) == 2:
         y_pos = -32
     else:
         y_pos = -48
@@ -125,9 +132,8 @@ def change_number_phases_port(mdl, container_handle, new_value):
         port_dict["A1"]["terminal_position"] = (-32, 0)
         port_dict["A2"]["terminal_position"] = (32, 0)
 
-    phase_list = ["A", "B", "C"]
-    used_phase_list = phase_list[0:phase_num]
-    unused_phase_list = [phase for phase in phase_list if phase not in used_phase_list]
+    used_phase_list = phase_list(phase_num)
+    unused_phase_list = [phase for phase in ["A", "B", "C"] if phase not in used_phase_list]
 
     for phase in used_phase_list:
         port1 = mdl.get_item(f"{phase}1", parent=comp_handle, item_type="port")
@@ -208,8 +214,7 @@ def change_number_phases_conn(mdl, container_handle, new_value):
     comp_handle = mdl.get_sub_level_handle(container_handle)
     phase_num = int(new_value)
 
-    phase_list = ["A", "B", "C"]
-    used_phase_list = phase_list[0:phase_num]
+    used_phase_list = phase_list(phase_num)
 
     switch = mdl.get_item("S", parent=comp_handle, item_type="component")
 

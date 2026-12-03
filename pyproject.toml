@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tse_to_opendss"
+# Bump on every release; typhoon_package/build_package.py reads it for the .tpkg version.
+version = "0.6.0"
+description = "Typhoon HIL Schematic Editor to OpenDSS converter"
+license = "MIT"
+authors = [{ name = "Typhoon HIL", email = "marcos.moccelini@typhoon-hil.com" }]
+requires-python = ">=3.10"
+dependencies = [
+    "opendssdirect.py==0.9.4",
+    "dss-python==0.15.7",
+]
+
+[project.urls]
+Homepage = "https://www.typhoon-hil.com/"
+Repository = "https://github.com/typhoon-hil/opendss-typhoon-hil-interface"
+
+[tool.setuptools]
+# Non-Python files that go into the wheel are listed in MANIFEST.in.
+include-package-data = true
+
+[tool.setuptools.packages.find]
+# Ship only the library and the converter (with all their subpackages). The importer,
+# tests and packaging scripts are not part of the installed package.
+include = ["dss_thcc_lib*", "tse_to_opendss*"]

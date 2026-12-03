@@ -77,43 +77,9 @@ class Generator(TwoTerminal):
     def extra_conversion_steps(self, tse_properties, tse_component):
         """ Applies extra necessary conversion steps. """
 
-        # Check the if the provided loadshape (loadshape_name) exists. If not, create a new loadshape object.
-        import json
-
-        loadshape_exists = False
-        obj_json_file = self.circuit.simulation_parameters.get("dss_data_path").joinpath("general_objects.json")
-        if obj_json_file.is_file():
-            with open(obj_json_file, 'r') as f:
-                general_objects = json.loads(f.read())
-                saved_loadshapes = general_objects.get("loadshapes")
-                # Make dict search case insensitive
-                for key in list(saved_loadshapes.keys()):
-                    saved_loadshapes[key.upper()] = saved_loadshapes.pop(key)
-                if saved_loadshapes.get(tse_properties["loadshape_name"].upper()):
-                    loadshape_exists = True
-
-        time_series_mode = tse_properties["gen_ts_en"] == "True"
-
-        if time_series_mode and not loadshape_exists:
-
-            loadshape_props = {
-                "npts": str(tse_properties.get("dssnpts")),
-                "interval": str(tse_properties.get("dssT")),
-                "mult": str(tse_properties.get("S_Ts"))
-            }
-            if tse_properties.get("dssT") == "0":
-                loadshape_props.update({"mult": str(self.loadshape.get("T_Ts"))})
-            from .loadshape import LoadShape
-
-            new_loadshape = LoadShape(converted_comp_type="LOADSHAPE",
-                                      name=self.name + "_PROFILE",
-                                      circuit=self.circuit,
-                                      tse_properties=loadshape_props,
-                                      tse_component=None)
-
-            self.created_instances_list.append(new_loadshape)
-
-            self.new_format_properties.update({"daily": str(self.name + "_PROFILE")})
+        # The LoadShape referenced by "timespan" comes from this component's own properties
+        if self.circuit.simulation_parameters.get("sim_mode") == "Time Series":
+            register_model_loadshape(self, tse_properties)
 
     def output_line(self):
         """ Overrides parent output_line method. """

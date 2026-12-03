@@ -1,0 +1,10 @@
+# Dependencies for CI / local runs of tests_unit and ruff.
+# Deliberately excludes typhoon-hil-api (only available with Typhoon HIL Control Center);
+# tests_unit/fakes provides stand-ins for it.
+numpy
+pandas
+matplotlib
+OpenDSSDirect.py==0.9.4
+dss-python==0.15.7
+pytest>=7.4
+ruff==0.16.9

@@ -8,7 +8,8 @@ import importlib
 from import_to_tse.constants import CANVAS_CENTER
 
 import sys
-pyside6_exists = importlib.find_loader("PySide6")
+import importlib.util
+pyside6_exists = importlib.util.find_spec("PySide6") is not None
 if pyside6_exists:
     from PySide6 import QtCore, QtGui, QtWidgets
 else:
@@ -209,17 +210,17 @@ class ChargeGraph(pg.GraphItem):
         text_item = pg.TextItem(f"{self.texts[data_list.index(mypoint)]}")
         text_item.setParentItem(self)
         text_item.setPos(QtCore.QPointF(mypoint[0], mypoint[1]))
-        text_item.setFont(QtGui.QFont("Times", 20, QFont.Bold))
+        text_item.setFont(QtGui.QFont("Times", 20, QtGui.QFont.Bold))
         self.displayed_text = text_item
 
-class AutoPlacerGUI(QMainWindow):
+class AutoPlacerGUI(QtWidgets.QMainWindow):
 
     def __init__(self, auto_placer_data, component_id_dict, start_placer=False):
         super().__init__()
 
         self.setWindowTitle("Automatic component placement")
         self.setGeometry(100, 100, 600, 500)
-        icon = QIcon("skin.png")
+        icon = QtGui.QIcon("skin.png")
         self.setWindowIcon(icon)
         self.UiComponents()
 
@@ -240,7 +241,7 @@ class AutoPlacerGUI(QMainWindow):
         self.component_id_dict = component_id_dict
 
         # Iteration sequence timer
-        self.placer_timer = QTimer()
+        self.placer_timer = QtCore.QTimer()
         self.placer_timer.setInterval(20)
         self.placer_timer.timeout.connect(self.show_iterations_sequence)
         if start_placer:
@@ -248,14 +249,14 @@ class AutoPlacerGUI(QMainWindow):
             self.start_component_placer()
 
         # All iteration sequences
-        self.all_iterations_timer = QTimer()
+        self.all_iterations_timer = QtCore.QTimer()
         self.all_iterations_timer.setInterval(200)
         self.all_iterations_timer.timeout.connect(self.show_all_iterations)
         self.all_position_iterations = []
         self.all_component_data_statuses = []
 
         # Display refresh timer
-        self.display_timer = QTimer()
+        self.display_timer = QtCore.QTimer()
         self.display_timer.setInterval(20)
         self.display_timer.timeout.connect(self.update_graph)
 
@@ -264,7 +265,7 @@ class AutoPlacerGUI(QMainWindow):
 
     def UiComponents(self):
 
-        widget = QWidget()
+        widget = QtWidgets.QWidget()
         pg.setConfigOptions(antialias=True)
         win = pg.GraphicsLayoutWidget()
         view = win.addViewBox()
@@ -284,7 +285,7 @@ class AutoPlacerGUI(QMainWindow):
         view.addItem(self.graph_item)
         view.addItem(self.grid_item)
 
-        layout = QGridLayout()
+        layout = QtWidgets.QGridLayout()
         widget.setLayout(layout)
         layout.addWidget(win, 0, 1, 3, 1)
 
@@ -677,7 +678,9 @@ class ComponentPlacer:
 
     def grow_tree(self, tree):
 
-        app = QtWidgets.QApplication(sys.argv)
+        # Reuse the running QApplication: Qt allows only one per process, so creating
+        # a second one failed on the second import in the same session.
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
         def count_future_splits(branch):
 
             def sum_branches(b, total_splits, total_levels):
@@ -1173,7 +1176,7 @@ class ComponentPlacer:
                 rotational_forces = all_rotational_forces[comp]
                 # Torque (saturated)
                 torque = 1 / 2 * sum([force for force in rotational_forces.values()])
-                torque = 1 if torque > 1else -1 if torque < -1 else torque
+                torque = 1 if torque > 1 else -1 if torque < -1 else torque
                 # Angular velocity (saturated)
                 ang_v = right_charge.angular_velocity + torque * t
                 ang_v = 0.05 if ang_v > 0.05 else -0.05 if ang_v < -0.05 else ang_v
@@ -1411,7 +1414,7 @@ if __name__ == '__main__':
     import sys
 
     # create pyqt5 app
-    app = QApplication(sys.argv)
+    app = QtWidgets.QApplication(sys.argv)
 
     # create the instance of our Window
     window = AutoPlacerGUI({}, {})
