@@ -80,3 +80,27 @@ def test_each_component_reads_its_points_from_the_same_source_as_before(mdl_in_t
 
     assert str(points) == ("[0.7, 0.8]" if reads_disp else "[0.1, 0.2]")
     assert module.got_loadshape_points_list == [mdl_in_tmp.get_parent(mask)]
+
+
+def test_pv_init_from_store_keeps_the_component_points_but_still_takes_curves(mdl_in_tmp, store_path):
+    # Regression: PV dialog open and pre_compile call ini_general_objects_from_json first, which
+    # copied the store's LoadShape over the component's points (all PVs sharing a name ended up
+    # with one shape). XYCurves and TShapes still come from the store.
+    store_path.write_text(json.dumps({
+        "xycurves": {"Eff": {"npts": "2", "xarray": "[0, 1]", "yarray": "[0.9, 0.95]"},
+                     "PT": {"npts": "2", "xarray": "[0, 100]", "yarray": "[1, 0.8]"}},
+        "tshapes": {"Temp": {"npts": "2", "temp": "[25, 35]", "interval": "1"}},
+        "loadshapes": {"Daily": {"mult": "[9, 9, 9]", "npts": "3", "interval": "1", "hour": "",
+                                 "useactual": "False", "csv_file": "False", "csv_path": "", "headers": "False",
+                                 "column": "1"}}}))
+    mask = component(mdl_in_tmp, "[0.5, 1.0, 0.25]")
+    mdl_in_tmp.seed(mask, xycurve_name_eff="Eff", xycurve_name_cf="PT", tshape_name="Temp", loadshape_hour="",
+                    xycurve_npts_eff="1", xycurve_xarray_eff="[0]", xycurve_yarray_eff="[1]",
+                    xycurve_npts_cf="1", xycurve_xarray_cf="[0]", xycurve_yarray_cf="[1]",
+                    tshape_npts="1", tshape_temp="[0]", tshape_int="1")
+
+    comp_pvsystem.ini_general_objects_from_json(mdl_in_tmp, mask)
+
+    assert mdl_in_tmp.get_property_value(mdl_in_tmp.prop(mask, "loadshape")) == "[0.5, 1.0, 0.25]"
+    assert mdl_in_tmp.get_property_value(mdl_in_tmp.prop(mask, "xycurve_yarray_eff")) == "[0.9, 0.95]"
+    assert mdl_in_tmp.get_property_value(mdl_in_tmp.prop(mask, "tshape_temp")) == "[25, 35]"

@@ -989,6 +989,10 @@ def ini_general_objects_from_json(mdl, mask_handle):
             for gen_type, gen_type_dict in mask_gen_dict.copy().items():
                 if gen_type in general_objects_dict:
                     for gen_name, gen_values in gen_type_dict.items():
+                        if gen_name in general_objects_dict.get(gen_type) and gen_type == "loadshapes":
+                            # The model wins for LoadShapes: keep the component's own points;
+                            # read_loadshape_from_json (called next) updates the store from them.
+                            continue
                         if gen_name in general_objects_dict.get(gen_type):
                             mask_gen_dict.get(gen_type).update({f"{gen_name}": general_objects_dict.get(gen_type).get(gen_name)})
                         else:
