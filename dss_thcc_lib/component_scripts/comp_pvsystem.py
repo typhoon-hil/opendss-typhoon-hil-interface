@@ -1006,9 +1006,21 @@ def read_loadshape_from_json(mdl, mask_handle, reload_dict=None):
                 general_objects_dict.get("loadshapes")[loadshape_name] = new_loadshape_dict
                 with open(general_objects_json, 'w') as f:
                     f.write(json.dumps(general_objects_dict, indent=4))
-            else:
+            elif reload_dict or not current_points:
+                # A shape picked from the library, or a component without points of its own
+                # (older models): take the points from the store.
                 mdl.set_property_value(mdl.prop(mask_handle, "loadshape"), loadshape_points)
                 mdl.set_property_disp_value(mdl.prop(mask_handle, "loadshape"), loadshape_points)
+            else:
+                # The model wins: keep the component's own shape and update the store from it.
+                new_loadshape_dict = _build_loadshape_dict(
+                    current_points, interval, useactual, loadshape_from_file,
+                    loadshape_from_file_path, loadshape_from_file_header, loadshape_from_file_column)
+                if general_objects_dict.get("loadshapes", {}).get(loadshape_name) != new_loadshape_dict:
+                    general_objects_dict.setdefault("loadshapes", {})[loadshape_name] = new_loadshape_dict
+                    with open(general_objects_json, 'w') as f:
+                        f.write(json.dumps(general_objects_dict, indent=4))
+                loadshape_points = current_points
         else:
             loadshape_points = str(current_points)
             if not data_folder_path.is_dir():
