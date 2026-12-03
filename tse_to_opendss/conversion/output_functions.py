@@ -170,6 +170,10 @@ def create_general_objects_from_saved_json(tse_model, output_circuit):
             # Get the general objects dictionary
             general_objects = json.loads(f.read())
             for converted_comp_type in list(general_objects.keys()):
+                # Line codes are built from the model's lines (Line.extra_conversion_steps), so the
+                # model, not this machine-local store, decides their values.
+                if converted_comp_type == "linecodes":
+                    continue
                 # For each converted type (e.g. linecodes, loadshapes)
                 for obj_name, saved_properties_dict in general_objects.get(converted_comp_type).items():
                     add_obj = False
