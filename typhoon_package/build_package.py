@@ -1,7 +1,9 @@
 from typhoon.api.package_manager import package_manager as pkm
 import os
 import shutil
-import distutils.core
+import subprocess
+import sys
+import tomllib
 
 # Remember to run this after changing/creating a component
 """
@@ -17,19 +19,21 @@ python_packages_folder = os.path.join(package_folder, 'python_packages')
 if not os.path.exists(python_packages_folder):
     os.makedirs(python_packages_folder)
 
-os.chdir(opendss_folder)
-build_args = ['build', '--build-base', f'{python_packages_folder}/build',
-              'bdist_wheel', '--dist-dir', f'{python_packages_folder}/dist']
-distutils.core.run_setup("setup.py", script_args=build_args)
-
+# Build the wheel from pyproject.toml into an empty folder (the first file found is used below)
 dist_folder = os.path.join(python_packages_folder, 'dist')
+shutil.rmtree(dist_folder, ignore_errors=True)
+subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", dist_folder, opendss_folder],
+               check=True)
 wheel_file = os.listdir(dist_folder)[0]
 os.chdir(package_folder)
+
+# The package version is the one in pyproject.toml
+with open(os.path.join(opendss_folder, "pyproject.toml"), "rb") as f:
+    version = tomllib.load(f)["project"]["version"]
 
 
 # -------------------------------------Parameters related to Package title and basic information------------------------
 package_name = "OpenDSS"
-version = "0.5.2"
 author = "Typhoon HIL"
 author_website = "https://github.com/typhoon-hil/opendss-typhoon-hil-interface"
 description = ("A library of special components that can be automatically converted to the OpenDSS format and simulated. "

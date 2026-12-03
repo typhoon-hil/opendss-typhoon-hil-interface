@@ -3,4 +3,4 @@ recursive-include dss_thcc_lib/images *.png *.jpg
 prune tests
 recursive-exclude tse_to_opendss .git
 recursive-exclude tse_to_opendss .gitignore
-
+global-exclude __pycache__ *.py[cod]
