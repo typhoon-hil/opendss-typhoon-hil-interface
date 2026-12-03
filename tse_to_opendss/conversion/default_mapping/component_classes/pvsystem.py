@@ -86,7 +86,9 @@ class PVSystem(TwoTerminal):
     def extra_conversion_steps(self, tse_properties, tse_component):
         """ Applies extra necessary conversion steps. """
 
-        pass
+        # The LoadShape referenced in time-series simulations comes from this component's own properties
+        if self.circuit.simulation_parameters.get("sim_mode") == "Time Series":
+            register_model_loadshape(self, tse_properties)
 
 
     def output_line(self):

@@ -1,25 +1,12 @@
 from .base import *
 from ...output_functions import *
 import json
-import re
-
-_NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
-def linecode_differences(props_a, props_b, rel_tol=1e-9):
+def linecode_differences(props_a, props_b):
     """Names of the LineCode properties whose values differ, compared numerically
     ("[0.1 0.2 | 0.2 0.1]" equals "[0.10 0.2|0.2 0.1]"); "mode" is compared as text."""
-    differences = []
-    for key in sorted(set(props_a) | set(props_b)):
-        a, b = str(props_a.get(key, "")), str(props_b.get(key, ""))
-        if key == "mode":
-            if a != b:
-                differences.append(key)
-            continue
-        na, nb = [float(n) for n in _NUMBER.findall(a)], [float(n) for n in _NUMBER.findall(b)]
-        if len(na) != len(nb) or any(abs(x - y) > rel_tol * max(1.0, abs(x), abs(y)) for x, y in zip(na, nb)):
-            differences.append(key)
-    return differences
+    return general_object_differences(props_a, props_b, text_keys=("mode",))
 
 class Line(TwoTerminal):
     """ Converted component class. """

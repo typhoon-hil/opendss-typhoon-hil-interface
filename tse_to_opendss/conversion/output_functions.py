@@ -1,5 +1,6 @@
 from tse_to_opendss.tse2tpt_base_converter import tse_functions as tse_fns
 import json
+import re
 
 # Use default mapping
 from .default_mapping import map
@@ -170,9 +171,10 @@ def create_general_objects_from_saved_json(tse_model, output_circuit):
             # Get the general objects dictionary
             general_objects = json.loads(f.read())
             for converted_comp_type in list(general_objects.keys()):
-                # Line codes are built from the model's lines (Line.extra_conversion_steps), so the
-                # model, not this machine-local store, decides their values.
-                if converted_comp_type == "linecodes":
+                # Line codes and load shapes are built from the model's components
+                # (Line.extra_conversion_steps, register_model_loadshape), so the model, not this
+                # machine-local store, decides their values.
+                if converted_comp_type in ("linecodes", "loadshapes"):
                     continue
                 # For each converted type (e.g. linecodes, loadshapes)
                 for obj_name, saved_properties_dict in general_objects.get(converted_comp_type).items():
@@ -207,25 +209,6 @@ def create_general_objects_from_saved_json(tse_model, output_circuit):
                             # Remove mode
                             saved_properties_dict.pop("mode")
 
-                        if converted_comp_type == "loadshapes":
-
-                            interval_type = saved_properties_dict.pop("interval_unit", 'h')
-                            if interval_type == 'm':
-                                saved_properties_dict['minterval'] = saved_properties_dict.pop("interval", '1')
-                            elif interval_type == 's':
-                                saved_properties_dict['sinterval'] = saved_properties_dict.pop("interval", '1')
-
-                            if saved_properties_dict.pop("csv_file", None) == "True":
-                                loadshape_from_file_path = saved_properties_dict.pop("csv_path", None)
-                                headers = "yes" if saved_properties_dict.pop("headers", "False") == "True" else "no"
-                                column = saved_properties_dict.pop("column", "1")
-                                saved_properties_dict["mult"] =\
-                                    f"""(file='{loadshape_from_file_path}', header={headers}, col={column})"""
-                            else:
-                                saved_properties_dict.pop("csv_path", None)
-                                saved_properties_dict.pop("headers", None)
-                                saved_properties_dict.pop("column", None)
-
                         # Create a new converted component instance
                         comp_data = {"name": obj_name,
                                      "circuit": output_circuit,
@@ -235,6 +218,111 @@ def create_general_objects_from_saved_json(tse_model, output_circuit):
                         new = create_comp_instance(converted_comp_type[:-1].upper(), comp_data)
                         added_objs.append(obj_name)
                         output_circuit.components.append(new)
+
+
+_NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def general_object_differences(props_a, props_b, text_keys=(), rel_tol=1e-9):
+    """Names of the properties whose values differ. Values are compared as lists of numbers
+    ("[0.1 0.2]" equals "[0.10, 0.2]"); keys in text_keys are compared as text."""
+    differences = []
+    for key in sorted(set(props_a) | set(props_b)):
+        a, b = str(props_a.get(key, "")), str(props_b.get(key, ""))
+        if key in text_keys:
+            if a != b:
+                differences.append(key)
+            continue
+        na, nb = [float(n) for n in _NUMBER.findall(a)], [float(n) for n in _NUMBER.findall(b)]
+        if len(na) != len(nb) or any(abs(x - y) > rel_tol * max(1.0, abs(x), abs(y)) for x, y in zip(na, nb)):
+            differences.append(key)
+    return differences
+
+
+LOADSHAPE_TEXT_KEYS = ("interval_unit", "hour", "useactual", "csv_file", "csv_path", "headers")
+
+
+def loadshape_store_entry(tse_properties):
+    """A component's own load shape, in the format the GUI keeps in general_objects.json
+    (comp_load._build_loadshape_dict)."""
+    points = tse_properties.get("loadshape", "[]")
+    from_file = str(tse_properties.get("loadshape_from_file", "False"))
+    return {
+        "npts": str(len(_NUMBER.findall(str(points)))),
+        "mult": "[]" if from_file == "True" else str(points),
+        "interval": str(tse_properties.get("loadshape_int", "1")),
+        "interval_unit": "h",
+        "hour": "",
+        "useactual": str(tse_properties.get("useactual", "False")),
+        "csv_file": from_file,
+        "csv_path": str(tse_properties.get("loadshape_from_file_path", "")),
+        "headers": str(tse_properties.get("loadshape_from_file_header", "False")),
+        "column": str(tse_properties.get("loadshape_from_file_column", "1")),
+    }
+
+
+def loadshape_dss_properties(entry):
+    """OpenDSS LoadShape properties from a general_objects.json entry (blank values dropped,
+    interval unit and CSV source translated)."""
+    props = {k: v for k, v in entry.items() if v}
+    props.pop("mode", None)
+    interval_type = props.pop("interval_unit", 'h')
+    if interval_type == 'm':
+        props['minterval'] = props.pop("interval", '1')
+    elif interval_type == 's':
+        props['sinterval'] = props.pop("interval", '1')
+    if props.pop("csv_file", None) == "True":
+        loadshape_from_file_path = props.pop("csv_path", None)
+        headers = "yes" if props.pop("headers", "False") == "True" else "no"
+        column = props.pop("column", "1")
+        props["mult"] = f"""(file='{loadshape_from_file_path}', header={headers}, col={column})"""
+    else:
+        props.pop("csv_path", None)
+        props.pop("headers", None)
+        props.pop("column", None)
+    return props
+
+
+def register_model_loadshape(converted_component, tse_properties):
+    """Defines the LoadShape a component references (loadshape_name) from the component's own
+    properties. The first component using a name defines it for this conversion; others using
+    the same name must carry the same shape. The General Objects store is kept in sync."""
+
+    name = str(tse_properties.get("loadshape_name") or "").strip()
+    if not name:
+        return
+    entry = loadshape_store_entry(tse_properties)
+    circuit = converted_component.circuit
+    key = name.upper()
+    if key in circuit.model_loadshapes:
+        first_name, first_entry, first_owner = circuit.model_loadshapes[key]
+        differences = general_object_differences(first_entry, entry, LOADSHAPE_TEXT_KEYS)
+        if differences:
+            raise Exception(
+                f"{first_owner} and {converted_component.name} both use LoadShape {first_name}, but their "
+                f"{', '.join(differences)} differ. Components that share a LoadShape must carry the same shape.")
+        return
+    circuit.model_loadshapes[key] = (name, entry, converted_component.name)
+
+    from .default_mapping.component_classes.loadshape import LoadShape
+    converted_component.created_instances_list.append(
+        LoadShape(converted_comp_type="LOADSHAPE", name=name, circuit=circuit,
+                  tse_properties=loadshape_dss_properties(entry), tse_component=None))
+
+    # Keep the General Objects store (used by the LoadShape dialog) in sync with the model
+    obj_json_file = circuit.simulation_parameters.get("dss_data_path").joinpath("general_objects.json")
+    general_objects = {"loadshapes": {}, "linecodes": {}}
+    if obj_json_file.is_file():
+        with open(obj_json_file, 'r') as f:
+            general_objects = json.load(f)
+    saved = general_objects.get("loadshapes") or {}
+    for saved_name in [n for n in saved if n.upper() == key]:
+        saved.pop(saved_name)
+    saved[name] = entry
+    general_objects["loadshapes"] = saved
+    obj_json_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(obj_json_file, 'w') as f:
+        f.write(json.dumps(general_objects, indent=4))
 
 
 def create_monitors(converted_component, tse_properties, tse_component):
