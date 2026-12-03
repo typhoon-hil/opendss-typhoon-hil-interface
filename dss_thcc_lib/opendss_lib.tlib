@@ -110,7 +110,7 @@ library "OpenDSS" {
                 ]
 
                 port A1 {
-                    position = -30, -30
+                    position = -32, -48
                     kind = pe
                     direction =  in
                 }
@@ -120,7 +120,7 @@ library "OpenDSS" {
                 ]
 
                 port B1 {
-                    position = 0.0, -30.0
+                    position = 0.0, -48.0
                     kind = pe
                     direction =  in
                 }
@@ -130,7 +130,7 @@ library "OpenDSS" {
                 ]
 
                 port C1 {
-                    position = 30.0, -30.0
+                    position = 32.0, -48.0
                     kind = pe
                     direction =  in
                 }
@@ -140,7 +140,7 @@ library "OpenDSS" {
                 ]
 
                 port N {
-                    position = 0.0, 30.0
+                    position = 0.0, 48.0
                     kind = pe
                     direction =  in
                 }

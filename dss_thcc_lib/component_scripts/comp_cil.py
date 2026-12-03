@@ -86,7 +86,7 @@ def ground_sw_change(mdl, container_handle, new_value):
             portN = mdl.get_item("N", parent=comp_handle, item_type=ITEM_PORT)
             if not portN:
                 portN = mdl.create_port(parent=comp_handle, name="N", direction="out", kind="pe",
-                                        terminal_position=(0, 30),
+                                        terminal_position=(0, 48),
                                         position=(8192, 8378), rotation="left")
             connN = mdl.get_item("Conn_N", parent=comp_handle, item_type=ITEM_CONNECTION)
             if not connN:
@@ -315,11 +315,11 @@ def phase_n_selector(mdl, container_handle, new_value):
 
         if not pA:
             pA = mdl.create_port(parent=comp_handle, name="A1", direction="out", kind="pe",
-                                 terminal_position=(-30, -30),
+                                 terminal_position=(-32, -48),
                                  position=(8112, 8024), rotation="right")
             mdl.create_connection(junA0, pA, name="ConnAA0")
         else:
-            mdl.set_port_properties(pA, terminal_position=(-30, -30))
+            mdl.set_port_properties(pA, terminal_position=(-32, -48))
         if not Ra:
             Ra = mdl.create_component("pas_resistor", parent=comp_handle, name="Ra", position=(8112, 8128),
                                       rotation="right")
@@ -330,7 +330,7 @@ def phase_n_selector(mdl, container_handle, new_value):
 
         if not pB:
             pB = mdl.create_port(parent=comp_handle, name="B1", direction="out", kind="pe",
-                                 terminal_position=(0, -30),
+                                 terminal_position=(0, -48),
                                  position=(8192, 8024), rotation="right")
             mdl.create_connection(junB0, pB, name="ConnBB0")
         if not Rb:
@@ -342,7 +342,7 @@ def phase_n_selector(mdl, container_handle, new_value):
             pf_mode_fcn(mdl, container_handle, pf_mode_3ph, 'B', (8192, 8232), (8192, 8288))
         if not pC:
             pC = mdl.create_port(parent=comp_handle, name="C1", direction="out", kind="pe",
-                                 terminal_position=(30, -30),
+                                 terminal_position=(32, -48),
                                  position=(8272, 8024), rotation="right")
             mdl.create_connection(junC0, pC, name="ConnCC0")
         if not Rc:
@@ -435,11 +435,11 @@ def phase_n_selector(mdl, container_handle, new_value):
 
         if not pA:
             pA = mdl.create_port(parent=comp_handle, name="A1", direction="out", kind="pe",
-                                 terminal_position=(0, -30),
+                                 terminal_position=(0, -48),
                                  position=(8112, 8024), rotation="right")
             mdl.create_connection(junA0, pA, name="ConnAA0")
         else:
-            mdl.set_port_properties(pA, terminal_position=(0, -30))
+            mdl.set_port_properties(pA, terminal_position=(0, -48))
 
         if not Ra:
             Ra = mdl.create_component("pas_resistor", parent=comp_handle, name="Ra", position=(8112, 8128),
